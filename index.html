@@ -8509,6 +8509,13 @@ if (location.search.includes('test=1')) {
       + '<button data-d="patient" style="margin-left:auto;background:var(--red);color:#fff;border:none;border-radius:6px;padding:.2rem .5rem;font-size:.68rem;font-weight:600;cursor:pointer">\ud83d\udc41 dictate</button></div>'
       + '<textarea data-spk="patient" class="cc-box" placeholder="What the patient says\u2026" style="width:100%;min-height:76px;font-size:.8rem;padding:.4rem;border:1px solid var(--line);border-radius:6px;box-sizing:border-box;resize:vertical"></textarea></div>';
     panel.insertBefore(boxes, panel.querySelector('.voice-transcript'));
+    // de-clutter: the two labeled boxes ARE the "who said what" view — hide the redundant transcript mirror
+    var vt0 = panel.querySelector('.voice-transcript'); if (vt0) vt0.style.display = 'none';
+    // start the extraction area clean (pre-staged demo removed; populated by AI on Extract)
+    var vx = panel.querySelector('.voice-extracts');
+    if (vx && !vx.querySelector('.voice-extract-item[data-ai]')) {
+      vx.innerHTML = '<div class="voice-extract-item" style="border-left:3px solid var(--line);color:var(--muted)"><div class="ve-field" style="font-weight:700">Live extraction (AI)</div><div class="ve-value" style="border-bottom:none">No extraction yet \u2014 fill the two boxes above, then run <b>Step 2 \u00b7 Extract care circle (AI)</b>.</div></div>';
+    }
 
     var cmt = boxes.querySelector('textarea[data-spk="cm"]');
     var ppt = boxes.querySelector('textarea[data-spk="patient"]');
