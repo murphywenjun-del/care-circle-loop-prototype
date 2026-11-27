@@ -25,12 +25,12 @@ const MODEL = process.env.OLLAMA_MODEL || 'gemma3:1b';
 const PORT = process.env.PORT || 8787;
 
 const SYSTEM_PROMPT =
-  'Extract the people, roles and organizations mentioned in this care conversation. ' +
-  'Reply only with JSON: {"members":[{"name":string,"role":string,"org":string,"relationship":string,"confidence":string}],"gaps":[string],"risks":[string]}. ' +
-  'confidence is "high","medium" or "low". gaps = care needs/follow-ups mentioned. risks = safety concerns mentioned. ' +
-  'Do not invent names not in the conversation. ' +
-  'Example: input "I saw Dr Smith and my daughter Jane" -> ' +
-  '{"members":[{"name":"Dr Smith","role":"doctor","org":"","relationship":"my doctor","confidence":"high"},{"name":"Jane","role":"daughter","org":"","relationship":"family","confidence":"high"}],"gaps":[],"risks":[]}';
+  'Extract the care circle from this care conversation: every person, provider, family member, or service involved, plus unmet care needs (gaps) and safety concerns (risks). ' +
+  'Reply only with JSON: {"members":[{"name":string,"role":string,"org":string,"relationship":string,"desc":string,"confidence":"high|medium|low"}],"gaps":[string],"risks":[]}. ' +
+  'desc = a short phrase about what this person does in the care (their role, frequency, or institution, exactly as stated). Include the patient themselves as role "patient". ' +
+  'gaps = care needs, follow-ups, or things not yet arranged/confirmed that are mentioned. Do not invent names that are not in the conversation. ' +
+  'Example: input "I see Dr Patel at Southlake for chemo every other week, and my daughter Helen helps with my meds. I still need a ride to appointments." -> ' +
+  '{"members":[{"name":"Dr Patel","role":"doctor","org":"Southlake","relationship":"oncologist","desc":"chemo every other week","confidence":"high"},{"name":"Helen","role":"daughter","org":"","relationship":"family / SDM","desc":"helps with medication","confidence":"high"},{"name":"John","role":"patient","org":"","relationship":"self","desc":"the patient","confidence":"high"}],"gaps":["ride to appointments not arranged"],"risks":[]}';
 
 const DIARIZE_PROMPT =
   'This is a raw, unpunctuated transcript of a one-on-one conversation between a care manager (CM, Maria Okafor) and a patient (John Karras). ' +
