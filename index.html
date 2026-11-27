@@ -5301,7 +5301,8 @@ function handleCircleAction(btn){
  else if(action==="saveDraft"){addActivity("AI extract draft saved",`${p.name}: draft saved; no patient record was changed.`);showToast("AI extract saved as a draft.");}
  else if(action==="confirmExtract"){const note=$("#extractCondition")?.value||"Condition update reviewed";p.timeline.push(["Now",`Staff reviewed AI extract: ${note}`]);addActivity("AI extract confirmed",`${p.name}: reviewed updates added to activity.`);renderCareCircle();showToast("Reviewed updates added to activity.");}
  else if(action==="print")window.print();
- else if(action==="share"){addActivity("Patient card share prepared",`${p.name}: secure share prepared; confirm consent before sending.`);showToast("Secure share prepared. Confirm consent before sending.");}
+ else if(action==="share"){addActivity("Patient card share prepared",`${p.name}: secure share prepared — confirm consent on the Consent & Access tab before sending.`);circleTab="consent";renderCareCircle();showToast("Share prepared · confirm consent on the Consent & Access tab before sending");}
+ else if(action==="sendShare"){addActivity("Secure share sent",`${p.name}: QR one-pager shared with care circle · consent confirmed · PHIPA access log updated.`);if(btn){btn.textContent="✓ Sent · consent confirmed";btn.disabled=true;btn.style.opacity=".7";}showToast("✓ Share sent · consent confirmed · PHIPA logged");}
  else if(action==="regenerate"){addActivity("Patient card refreshed",`${p.name}: contact card refreshed.`);showToast("Patient card refreshed.");}
  else if(action==="consent"){addActivity("Sharing consent recorded",`${p.name}: consent status recorded for this demo.`);showToast("Consent status recorded.");}
  else if(action==="newHandoff"){circleHandoffs[p.id]||=[];circleHandoffs[p.id].push({title:"New navigator request",task:"Received",service:"Waiting",need:"Unmet",note:"Confirm service connection and patient need."});addActivity("Navigator handoff created",`${p.name}: new request added.`);renderCareCircle();showToast("Navigator handoff created.");}
@@ -6249,7 +6250,9 @@ function renderConsentPanel(patient) {
         </div>
         <div class="consent-banner pending">
           <div class="consent-icon">…</div>
-          <div><strong>QR one-pager sharing</strong><br><small>Pending — patient will review before the card is shared with Southlake ED</small></div>
+          <div style="flex:1"><strong>QR one-pager sharing</strong><br><small>Pending — patient will review before the card is shared with Southlake ED</small>
+            <div style="margin-top:.55rem"><button class="primary-button compact-button" data-circle-action="sendShare">Confirm consent &amp; send</button></div>
+          </div>
         </div>
       </div>
     </div>
