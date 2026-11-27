@@ -8405,7 +8405,7 @@ if (location.search.includes('test=1')) {
       try {
         var r = await fetch(AI_BACKEND + '/diarize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript: text, context: { patientName: pname(), cmName: 'Maria Okafor' } }) });
         var d = await r.json();
-        if (d && d.ok && Array.isArray(d.turns) && d.turns.length) out = { source: 'ollama', model: ai.model || AI_MODEL, turns: d.turns };
+        if (d && d.ok && Array.isArray(d.turns) && d.turns.length) out = { source: (d.source === 'fallback') ? 'rules' : 'ollama', model: ai.model || AI_MODEL, turns: d.turns, fallbackReason: (d.source === 'fallback' ? 'AI returned nothing' : null) };
       } catch (e) { out = null; }
     }
     if (!out) out = { source: 'rules', model: null, turns: [{ speaker: 'Other', text: text }], fallbackReason: ai.online ? 'AI returned nothing' : 'AI offline' };
