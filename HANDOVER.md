@@ -1,10 +1,10 @@
 # Care Circle & Loop — Deliverable Handover
 
 **Prepared for:** Southlake Health — Care Management Digital Supports
-**Prepared by:** Ivy Team (prototype authors)
+**Prepared by:** the prototype team
 **Status:** Prototype / proof-of-concept · **All data synthetic · No PHI · Nothing leaves the machine**
-**Repo:** `github.com/murphywenjun-del/care-circle-loop-prototype` (branches: `main` = source, `gh-pages` = live site)
-**Live (public, no-AI fallback):** `https://murphywenjun-del.github.io/care-circle-loop-prototype/`
+**Repo:** the project's Git repository (branches: `main` = source, `gh-pages` = live site)
+**Live (public, no-AI fallback):** the published static site
 **Real-AI local run:** `http://localhost:8787` (see §5)
 
 ---
@@ -19,7 +19,7 @@ This is a working web prototype of the **care-management loop** for a home-care 
 
 | File / dir | Role |
 |---|---|
-| `Southlake_Care_Circle.html` | **The deployed prototype** — single self-contained file (UI + logic + CSS). This is what's live on GitHub Pages and what the local backend serves. |
+| `Southlake_Care_Circle.html` | **The deployed prototype** — single self-contained file (UI + logic + CSS). This is what's live on the published static site and what the local backend serves. |
 | `index.html` | Byte copy of the above (so the repo serves cleanly). |
 | `backend/server.cjs` | **Zero-dependency Node backend** on `:8787`. Serves the UI **and** the AI API on the *same origin* (avoids https→http mixed-content), and **proxies to Ollama**. |
 | `backend/run.sh` | One-shot demo starter: checks Ollama, lists models, pre-warms the model, starts the backend. |
@@ -185,7 +185,7 @@ my home nurse comes on tuesdays and we still need a ride to appointments the esc
 **Key properties**
 - **No cloud.** Ollama + the backend run **on the presenter's machine**; PHI (even synthetic) never leaves it.
 - **Graceful, honest degradation.** No backend → the app still works with rules and **says so** (never pretends).
-- **Same-origin serving.** `server.cjs` serves both the UI and the API on `:8787`, so opening `http://localhost:8787` gives real AI with **no mixed-content block**. (Opening the public **https** GitHub Pages URL on a machine *without* `:8787` correctly degrades to rules.)
+- **Same-origin serving.** `server.cjs` serves both the UI and the API on `:8787`, so opening `http://localhost:8787` gives real AI with **no mixed-content block**. (Opening the public **https** site on a machine *without* `:8787` correctly degrades to rules.)
 - **Complexity index** is computed **client-side** from the extraction (deterministic; not the LLM).
 - **State is per-patient `localStorage`** — refresh-safe; clearing site data resets the demo.
 
@@ -193,7 +193,7 @@ my home nurse comes on tuesdays and we still need a ride to appointments the esc
 
 ## 5. How to run it
 
-**Mode A — public, no AI (zero setup):** open the GitHub Pages URL. Works, but AI shows *"AI offline · built-in rules."* Fine for layout/flow; not for the real-AI demo.
+**Mode A — public, no AI (zero setup):** open the published static-site URL. Works, but AI shows *"AI offline · built-in rules."* Fine for layout/flow; not for the real-AI demo.
 
 **Mode B — local, real AI (the demo path):** on the demo machine,
 ```bash
@@ -243,7 +243,7 @@ curl -s http://localhost:8787/health
 ```
 Then open **`http://localhost:8787`**, go to Care Circle → Voice Populate: the status line must read **`Local AI online · Ollama llama3.1:8b`** (green). Try **Paste transcript → ✨ Extract** and watch real structured candidates return.
 
-**If Ollama lives on a *different* box** (recommended, §7): set `OLLAMA_URL=http://<host>:11434` when starting the backend. (Note: opening the **https** GitHub Pages site cannot call a plain-**http** Ollama for mixed-content reasons — use the `http://localhost:8787` backend-served page, or run the backend on that host, for real AI.)
+**If Ollama lives on a *different* box** (recommended, §7): set `OLLAMA_URL=http://<host>:11434` when starting the backend. (Note: opening the **https** published site cannot call a plain-**http** Ollama for mixed-content reasons — use the `http://localhost:8787` backend-served page, or run the backend on that host, for real AI.)
 
 ### Useful knobs (no code edits)
 | Knob | Default | What it changes |
