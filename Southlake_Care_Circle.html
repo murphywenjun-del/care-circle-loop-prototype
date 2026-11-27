@@ -6187,7 +6187,7 @@ function renderVoicePanel(patient) {
         </div>
       </div>
       <div class="voice-transcript">
-        ${voiceDemo.transcript.map(t => `<p><span class="v-speaker">${t.speaker}:</span> ${t.text.split(/(Dr\.|the|I|you|and|that|it|my|who|what)/g).map(w => t.text.includes(w) && ['Dr. Chen','Dr. Patel','hospice','PSW','Ontario Health','CHATS','Rebecca','Karen'].some(k => w.includes(k)) ? `<span class="v-extract">${w}</span>` : w).join('')}</p>`).join('')}
+        <p style="color:var(--muted)">Capturing the CM &harr; patient conversation below…</p>
       </div>
       <h4 style="margin:0 0 .5rem;font-size:.85rem;color:var(--brand-2)">Live extraction — auto-populating care circle</h4>
       <div class="voice-extracts">
@@ -7672,32 +7672,31 @@ function generateQRGrid(seed, size = 7) {
     });
   });
 
-  // P1: Voice recording toggle — REAL mic (Web Speech). Dictation fills the transcript below.
+  // P1: Voice recording toggle — REAL mic (Web Speech). Shortcut that dictates into a speaker box (or stops).
   document.addEventListener('click', function(e) {
     var btn = e.target.closest('#voiceToggleBtn');
     if (!btn) return;
     var status = document.getElementById('voiceRecStatus');
     var recBtn = document.getElementById('voiceRecBtn');
-    if (typeof window.__ccLiveMic !== 'function') {
+    if (typeof window.__ccDictate !== 'function') {
       if (status) { status.textContent = 'Mic unavailable'; status.className = 'voice-rec-status paused'; }
-      showToast('Live mic unavailable in this browser — use Paste transcript instead.');
+      showToast('Mic unavailable in this browser — type or paste into the CM / Patient boxes.');
       return;
     }
-    var panel = btn.closest('.voice-mode') || document.querySelector('.voice-mode');
-    window.__ccLiveMic(panel); // toggles start/stop via internal state
-    var active = !!window.__ccLiveMic._rec;
+    var active = !!window.__ccDictate._rec;
     if (active) {
-      btn.innerHTML = '⏸ Stop Recording';
-      if (status) { status.textContent = '● Live recording…'; status.className = 'voice-rec-status recording'; }
-      if (recBtn) recBtn.classList.add('recording');
-      var vt0 = panel && panel.querySelector('.voice-transcript');
-      if (vt0) vt0.innerHTML = '<p class="cc-rec-placeholder" style="color:var(--red);font-weight:700">\u25cf Recording \u2014 just talk through who\u2019s involved (providers, family, services)\u2026</p>';
-      showToast('🎙 Live mic on — speak; it fills the dialogue box below, then run Extract (AI).');
-    } else {
+      window.__ccStopDictate();
       btn.innerHTML = '<span class="rec-label">🎙 </span>Start Recording';
       if (status) { status.textContent = 'Ready'; status.className = 'voice-rec-status idle'; }
       if (recBtn) recBtn.classList.remove('recording');
-      showToast('⏸ Stopped · transcript ready — run Extract (AI) below.');
+      showToast('⏸ Dictation stopped · run Extract (AI).');
+    } else {
+      var panel = btn.closest('.voice-mode') || document.querySelector('.voice-mode');
+      window.__ccDictate(panel, 'patient');
+      btn.innerHTML = '⏸ Stop Recording';
+      if (status) { status.textContent = '● Recording…'; status.className = 'voice-rec-status recording'; }
+      if (recBtn) recBtn.classList.add('recording');
+      showToast('🎙 Dictating into the "Patient" box — use a box header 🎙 to switch to the CM box.');
     }
   });
 
@@ -8423,58 +8422,46 @@ if (location.search.includes('test=1')) {
 
   function currentTranscript(panel) {
     var parts = [];
-    var ta = panel.querySelector('.cc-paste-box'); if (ta && ta.value.trim()) parts.push(ta.value.trim());
-    var vt = panel.querySelector('.voice-transcript'); if (vt) vt.querySelectorAll('p').forEach(function (p) { var t = p.textContent.trim(); if (t) parts.push(t); });
+    var cm = (panel.querySelector('.cc-box[data-spk="cm"]') || {}).value; if (cm && cm.trim()) parts.push('CM (Maria Okafor): ' + cm.trim());
+    var pt = (panel.querySelector('.cc-box[data-spk="patient"]') || {}).value; if (pt && pt.trim()) parts.push('Patient (John Karras): ' + pt.trim());
     return parts.join('\n');
   }
 
-  function startLiveMic(panel) {
+  function mirrorConv(panel) {
+    var vt = panel.querySelector('.voice-transcript'); if (!vt) return;
+    var cm = ((panel.querySelector('.cc-box[data-spk="cm"]') || {}).value) || '';
+    var pt = ((panel.querySelector('.cc-box[data-spk="patient"]') || {}).value) || '';
+    vt.innerHTML = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem">'
+      + '<div style="border-left:3px solid var(--brand-2);padding:.2rem 0 .2rem .55rem"><span style="font-weight:700;color:var(--brand-2);font-size:.72rem">CM \u00b7 Maria Okafor</span><div style="font-size:.82rem;margin-top:.25rem;white-space:pre-wrap">' + esc(cm || '\u2014') + '</div></div>'
+      + '<div style="border-left:3px solid var(--red);padding:.2rem 0 .2rem .55rem"><span style="font-weight:700;color:var(--red);font-size:.72rem">Patient \u00b7 John Karras</span><div style="font-size:.82rem;margin-top:.25rem;white-space:pre-wrap">' + esc(pt || '\u2014') + '</div></div>'
+      + '</div>';
+  }
+
+  function startDictate(panel, key) {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     var status = panel.querySelector('.cc-ai-status');
-    if (!SR) { status.textContent = 'Live mic not available in this browser — use Paste transcript.'; status.style.color = 'var(--amber)'; return; }
-    if (startLiveMic._rec) { try { startLiveMic._rec.stop(); } catch (e) {} startLiveMic._rec = null; status.textContent = 'Stopped · transcript kept.'; status.style.color = 'var(--muted)'; return; }
-    var live = panel.querySelector('.cc-live');
-    if (!live) {
-      live = document.createElement('div'); live.className = 'cc-live';
-      live.style.cssText = 'display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-left:3px solid var(--red);border-radius:8px;padding:.5rem .6rem;font-size:.82rem;margin-bottom:.5rem';
-      live.innerHTML =
-        '<span style="color:var(--red);font-weight:700;font-size:.68rem">\u25cf LIVE</span>'
-        + '<span style="font-size:.72rem;color:var(--muted)">just talk through it \u2014 it transcribes as one conversation, no labelling needed</span>'
-        + '<span class="cc-live-text" style="margin-left:auto;color:var(--brand);font-size:.74rem"></span>';
-      panel.insertBefore(live, panel.querySelector('.voice-transcript'));
-    }
-    var running = '';
-    function renderRunning(interim) {
-      var vt = panel.querySelector('.voice-transcript'); if (!vt) return;
-      Array.prototype.slice.call(vt.querySelectorAll('.cc-rec-placeholder')).forEach(function (p) { p.remove(); });
-      var p = vt.querySelector('.cc-dictation');
-      if (!p) { p = document.createElement('p'); p.className = 'cc-dictation'; p.style.fontSize = '.85rem'; vt.appendChild(p); }
-      p.innerHTML = running.replace(/</g, '&lt;') + (interim ? ' <span style="color:var(--muted);font-style:italic">\u2026 ' + interim.replace(/</g, '&lt;') + '</span>' : '');
-      vt.scrollTop = vt.scrollHeight;
-    }
+    if (!SR) { if (status) { status.textContent = 'Mic not available in this browser \u2014 type or paste into the boxes.'; status.style.color = 'var(--amber)'; } return; }
+    startDictate._target = key || startDictate._target || 'patient';
+    if (startDictate._rec) return; // already recording; retargeting via startDictate._target is enough
     var rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = 'en-US';
+    function boxEl() { return panel.querySelector('.cc-box[data-spk="' + startDictate._target + '"]'); }
+    function push(t) { var b = boxEl(); if (b) { b.value = (b.value.trim() ? b.value.trim() + ' ' : '') + t; mirrorConv(panel); } }
     rec.onresult = function (e) {
       var interim = '';
-      // process ONLY new results (from e.resultIndex) -> each final added once, as one running conversation
       for (var i = e.resultIndex; i < e.results.length; i++) {
         var r = e.results[i];
-        if (r.isFinal) { var t = r[0].transcript.trim(); if (t) running += (running ? ' ' : '') + t; }
+        if (r.isFinal) { var t = r[0].transcript.trim(); if (t) push(t); }
         else interim += r[0].transcript;
       }
-      renderRunning(interim.trim());
-      var cap = live.querySelector('.cc-live-text'); if (cap) cap.textContent = interim.trim() ? ('\u2026 ' + interim.trim()) : ('\u2713 ' + running.slice(-48));
+      if (status) { status.textContent = '\u2026 ' + (interim.trim() || 'listening (' + (startDictate._target === 'cm' ? 'CM' : 'Patient') + ')'); status.style.color = 'var(--red)'; }
     };
-    rec.onstart = function () {
-      status.textContent = 'Listening\u2026 just talk through the conversation.'; status.style.color = 'var(--red)';
-      var vt = panel.querySelector('.voice-transcript');
-      if (vt) vt.innerHTML = '<p class="cc-rec-placeholder" style="color:var(--red);font-weight:700">\u25cf Recording \u2014 just talk through who\u2019s involved (providers, family, services)\u2026</p>';
-    };
-    rec.onend = function () { status.textContent = 'Transcript ready \u00b7 run Extract.'; status.style.color = 'var(--green)'; };
-    rec.onerror = function (e) { status.textContent = 'Mic error (' + e.error + ') \u00b7 use Paste.'; status.style.color = 'var(--amber)'; };
-    startLiveMic._rec = rec; rec.start();
+    rec.onstart = function () { if (status) { status.textContent = 'Listening (' + (startDictate._target === 'cm' ? 'CM' : 'Patient') + ') \u2026 speak into that box.'; status.style.color = 'var(--red)'; } };
+    rec.onend = function () { if (status) { status.textContent = 'Transcript ready \u00b7 run Extract (AI).'; status.style.color = 'var(--green)'; } };
+    rec.onerror = function (e) { if (status) { status.textContent = 'Mic error (' + e.error + ') \u00b7 type/paste instead.'; status.style.color = 'var(--amber)'; } };
+    startDictate._rec = rec; rec.start();
   }
-  window.__ccLiveMic = startLiveMic;
-  window.__ccLiveMicStop = function () { try { if (startLiveMic._rec) startLiveMic._rec.stop(); } catch (e) {} };
+  window.__ccDictate = startDictate;
+  window.__ccStopDictate = function () { try { if (startDictate._rec) startDictate._rec.stop(); } catch (e) {} startDictate._rec = null; };
 
   async function runExtract(panel) {
     var status = panel.querySelector('.cc-ai-status');
@@ -8497,39 +8484,56 @@ if (location.search.includes('test=1')) {
     return { score: score, band: score < 30 ? 'Low' : (score < 70 ? 'Moderate' : 'High'), members: members, gaps: gaps, risks: risks };
   }
 
-  // inject the AI toolbar into the voice panel each time it renders
+  // inject the two-speaker capture UI into the voice panel each time it renders
   function enhanceVoice(root) {
     var panel = (root && root.querySelector) ? root.querySelector('.voice-mode') : document.querySelector('.voice-mode');
     if (!panel || panel.querySelector('.cc-ai-toolbar')) return;
     var tb = document.createElement('div');
     tb.className = 'cc-ai-toolbar';
-    tb.style.cssText = 'display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin-bottom:.6rem;padding:.5rem .6rem;background:var(--soft);border:1px solid var(--line);border-radius:8px';
+    tb.style.cssText = 'display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-bottom:.6rem;padding:.5rem .6rem;background:var(--soft);border:1px solid var(--line);border-radius:8px';
     tb.innerHTML =
-      '<button class="cc-paste" style="background:#fff;color:var(--brand-2);border:1px solid var(--line);border-radius:6px;padding:.35rem .6rem;font-size:.74rem;font-weight:600;cursor:pointer">📋 Paste transcript</button>'
-      + '<button class="cc-extract" style="background:var(--brand);color:#fff;border:none;border-radius:6px;padding:.35rem .7rem;font-size:.76rem;font-weight:700;cursor:pointer">✨ Extract care circle (AI)</button>'
-      + '<span class="cc-ai-status" style="font-size:.7rem;color:var(--muted);margin-left:auto">Checking local AI…</span>';
+      '<span style="font-size:.72rem;color:var(--muted);font-weight:700">Step 1 \u00b7 capture the conversation (type, paste, or dictate each side)</span>'
+      + '<button class="cc-extract" style="background:var(--brand);color:#fff;border:none;border-radius:6px;padding:.35rem .7rem;font-size:.76rem;font-weight:700;cursor:pointer;margin-left:auto">Step 2 \u00b7 \u2728 Extract care circle (AI)</button>'
+      + '<span class="cc-ai-status" style="font-size:.7rem;color:var(--muted)">Checking local AI\u2026</span>';
     panel.insertBefore(tb, panel.querySelector('.voice-transcript'));
-    var pb = document.createElement('div');
-    pb.style.cssText = 'margin-bottom:.6rem';
-    pb.innerHTML = '<label style="font-size:.7rem;color:var(--muted);font-weight:600">Pasted / dictated conversation (fed to AI extraction):</label>'
-      + '<textarea class="cc-paste-box" placeholder="Paste the CM–patient conversation, or use Start Recording above to dictate it…" style="width:100%;min-height:56px;margin-top:.25rem;font-size:.8rem;padding:.4rem;border:1px solid var(--line);border-radius:8px;box-sizing:border-box"></textarea>';
-    panel.insertBefore(pb, panel.querySelector('.voice-transcript'));
-    tb.querySelector('.cc-paste').onclick = function () { pb.scrollIntoView({ block: 'center' }); pb.querySelector('textarea').focus(); };
-    tb.querySelector('.cc-extract').onclick = function () { runExtract(panel); };
-    // mirror pasted text into the dialogue box so it visibly "appears in here" (and feeds extraction)
-    pb.querySelector('.cc-paste-box').addEventListener('change', function () {
-      var v = this.value.trim(); var vt = panel.querySelector('.voice-transcript'); if (!vt || !v) return;
-      vt.innerHTML = v.split(/\n+/).filter(Boolean).map(function (l) { return '<p>' + l.replace(/</g, '&lt;') + '</p>'; }).join('');
-      vt.scrollTop = 0;
-    });
-    // status: reflect AI availability + persisted extraction
-    var saved = lsGet('ai');
-    if (saved && saved.members && saved.members.length) {
-      renderExtracts(panel, { source: saved.source, model: saved.model, members: saved.members, gaps: saved.gaps, risks: saved.risks, fallbackReason: 'restored' });
+
+    var boxes = document.createElement('div');
+    boxes.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.7rem';
+    boxes.innerHTML =
+      '<div style="border:1px solid var(--brand-2);border-radius:8px;padding:.5rem;background:#fff">'
+      + '<div style="display:flex;align-items:center;gap:.4rem;margin-bottom:.35rem"><span style="font-size:.74rem;font-weight:700;color:var(--brand-2)">CM \u00b7 Maria Okafor</span>'
+      + '<button data-d="cm" style="margin-left:auto;background:var(--brand);color:#fff;border:none;border-radius:6px;padding:.2rem .5rem;font-size:.68rem;font-weight:600;cursor:pointer">\ud83d\udc41 dictate</button></div>'
+      + '<textarea data-spk="cm" class="cc-box" placeholder="What the CM says / asks\u2026" style="width:100%;min-height:76px;font-size:.8rem;padding:.4rem;border:1px solid var(--line);border-radius:6px;box-sizing:border-box;resize:vertical"></textarea></div>'
+      + '<div style="border:1px solid var(--red);border-radius:8px;padding:.5rem;background:#fff">'
+      + '<div style="display:flex;align-items:center;gap:.4rem;margin-bottom:.35rem"><span style="font-size:.74rem;font-weight:700;color:var(--red)">Patient \u00b7 John Karras</span>'
+      + '<button data-d="patient" style="margin-left:auto;background:var(--red);color:#fff;border:none;border-radius:6px;padding:.2rem .5rem;font-size:.68rem;font-weight:600;cursor:pointer">\ud83d\udc41 dictate</button></div>'
+      + '<textarea data-spk="patient" class="cc-box" placeholder="What the patient says\u2026" style="width:100%;min-height:76px;font-size:.8rem;padding:.4rem;border:1px solid var(--line);border-radius:6px;box-sizing:border-box;resize:vertical"></textarea></div>';
+    panel.insertBefore(boxes, panel.querySelector('.voice-transcript'));
+
+    var cmt = boxes.querySelector('textarea[data-spk="cm"]');
+    var ppt = boxes.querySelector('textarea[data-spk="patient"]');
+    // restore persisted conversation; otherwise seed a REAL care conversation so the AI shows a proper care circle
+    var sav = lsGet('conv');
+    if (sav && (sav.cm || sav.patient)) { if (sav.cm) cmt.value = sav.cm; if (sav.patient) ppt.value = sav.patient; }
+    else {
+      cmt.value = 'Hi John, checking in. Who are you seeing right now, and who helps you at home?';
+      ppt.value = "I see Dr Patel at Southlake for my chemo every other week, and Dr Chen for primary care. My daughter Helen helps with my meds. The palliative team talked about hospice but it hasn't started. I need a ride to my appointments and I'm worried about falling.";
     }
+    mirrorConv(panel);
+    boxes.querySelectorAll('textarea').forEach(function (t) {
+      t.addEventListener('input', function () { mirrorConv(panel); });
+      t.addEventListener('change', function () { var s = lsGet('conv') || {}; s.cm = cmt.value; s.patient = ppt.value; lsSet('conv', s); });
+    });
+    boxes.querySelectorAll('button[data-d]').forEach(function (b) {
+      b.addEventListener('click', function () { startDictate(panel, b.dataset.d); });
+    });
+    tb.querySelector('.cc-extract').onclick = function () { runExtract(panel); };
+
+    var saved = lsGet('ai');
+    if (saved && saved.members && saved.members.length) renderExtracts(panel, { source: saved.source, model: saved.model, members: saved.members, gaps: saved.gaps, risks: saved.risks, fallbackReason: 'restored' });
     setTimeout(function () {
       var status = panel.querySelector('.cc-ai-status');
-      if (status) { status.textContent = ai.online ? 'Local AI online · Ollama ' + (ai.model || AI_MODEL) : 'Local AI offline · built-in rules in use'; status.style.color = ai.online ? 'var(--green)' : 'var(--amber)'; }
+      if (status) { status.textContent = ai.online ? 'Local AI online \u00b7 Ollama ' + (ai.model || AI_MODEL) : 'Local AI offline \u00b7 built-in rules in use'; status.style.color = ai.online ? 'var(--green)' : 'var(--amber)'; }
     }, 2500);
   }
 
