@@ -1,5 +1,8 @@
 # Care Circle & Loop — Prototype (D5)
 
+> **Handing over? Read [`HANDOVER.md`](./HANDOVER.md) first** — how to run it, how to connect Ollama on your PC, and the AI model recommendation (we tested `gemma3:1b` only because of our test PC's disk limit; use a larger local model).
+> **Shareable copy:** [`HANDOVER.docx`](./HANDOVER.docx)
+>
 > Ivey AFP · Southlake Health · Care Management Digital Supports
 > **All data is synthetic. No PHI.**
 
