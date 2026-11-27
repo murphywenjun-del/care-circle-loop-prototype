@@ -35,17 +35,58 @@ This is a working web prototype of the **care-management loop** for a home-care 
 
 ## 3. The prototype — features & the demo loop
 
-Six care views, each a "feature" the CM works in:
+### 3.1 The six features (what each view does)
 
-1. **Circle of Care** — hub-and-spoke of all providers/services (active / awaiting / historical, last-verified, owner).
-2. **AI Extract (Voice Populate)** — record or paste a CM–patient conversation → **Ollama splits speakers** (CM vs Patient) → **Ollama extracts the care circle** (members + care *gaps* + safety *risks*) → CM **confirms/edits** each item → **complexity index** computed live.
-3. **Close the loop** — "Confirm & close the loop" turns every open care **gap into an assigned follow-up** (auto-routed to the right owner: transport→Navigator, hospice→Palliative team, meds/falls→Family/SDM, else→CM), **notifies the circle via QR**, and tracks the tasks (Assigned → In progress → closed). Persists across refresh.
-4. **Patient Card / QR Hub** — "who to contact" if/then guide + a **QR Connection Hub** (per-member connected/pending status, share/invite, print card).
-5. **Patient Control & Consent** — the patient toggles **who can see their circle** (Full / Read-only / No access, per member) with **revoke + PHIPA audit log**; consent banners for recording, visibility, and QR one-pager sharing.
-6. **Navigator / Transition** — 3-layer handoff status (**Task / Service / Need** are distinct), exception handling, and "deactivate ≠ discharge" managed/unmanaged transition.
+All six live in the **Care Circle & Loop** view as sub-tabs, plus the global register. Clicking a patient in the left register loads their full card.
 
-**The loop, end to end (the thing to demo):**
-`Start Visit → 🎙 record / paste → ✂ split speakers (AI) → ✨ extract care circle (AI) → CM confirms/edits → ✓ Confirm & close the loop (gaps → assigned follow-ups) → 🔔 notify circle via QR → follow-ups In progress`.
+| # | Feature (sub-tab) | What's on screen | Key actions (real buttons) | Real vs. mock | State lives in |
+|---|---|---|---|---|---|
+| 1 | **Circle of Care** (`circle`) | Hub-and-spoke of the whole circle: every provider / family / service with status (**Connected / Awaiting / Historical**), last-verified date, and owner. The **QR Connection Hub** sits at the top (per-member connected/pending + stats). | `Share` (flip a member to connected), `+ Invite to circle`, `🖨 Print QR card` | Members/status real; QR *delivery* staged | `qrShared` (per patient) + `circleHandoffs` |
+| 2 | **AI Extract** (`extract`) | A CM–patient transcript with extracted **members / gaps / risks**, each with a confidence flag and a "needs CM review" checklist. | `Run AI extraction`, `Confirm flagged items` | AI (Ollama) or rule-fallback | `cc:<pid>:ai` / `confirmed` |
+| 3 | **Voice Populate** (`voice`) = "Start Visit" | The core AI loop: **record (live mic) or paste** a conversation → **✂ Split speakers (AI)** → **✨ Extract care circle (AI)** → CM confirms/edits → **complexity index** updates. | `▶ Start`, `✂ Split`, `✨ Extract`, `✎ Edit`, `💾 Save`, **`Confirm & close the loop`**, `Discard` | Real (Web Speech + Ollama) | `cc:<pid>:script` / `ai` / `loop` |
+| 4 | **Close the loop** (inside Voice) | Turns every open care **gap into an assigned follow-up** (auto-routed: transport→Navigator, hospice/palliative→Palliative team, meds/falls/home→Family-SDM, else→CM), **notifies the circle via QR**, tracks tasks **Assigned → In progress → closed**. | `🔔 Notify circle via QR`, `Open loop tasks →` | Real (client logic) | `cc:<pid>:loop` (survives refresh) |
+| 5 | **Patient Card / QR** + **Consent & Access** | "Who to contact" if/then guide; **the patient controls who can see their circle** (Full / Read-only / No access per member), with **revoke** + a **PHIPA audit log**; consent banners for recording, visibility, and QR sharing. | per-member access toggles, `Revoke`, `Confirm consent & send` | Real (toggles + log) | `localStorage` per patient |
+| 6 | **Navigator / Transition / Clinical** | 3-layer handoff status (**Task / Service / Need** kept distinct), exception handling (waiting / ineligible / can't contact), and **managed / unmanaged / in-transition** workflow with goal progress — **"deactivate ≠ discharge"**. | `Advance handoff`, `Review transition`, `Record clinical note` | Real (status model) | `circleTransitions` / `circleHandoffs` |
+
+### 3.2 The demo register (5 synthetic patients)
+
+| Patient | Age | Conditions | Register segment | Risk | Top action | Good for showing |
+|---|---|---|---|---|---|---|
+| **John Karras** ⭐ | 73 M | Stage IV NSCLC · HF NYHA III | 4 – Active | 🔴 red | After-hours dyspnea loopback — review in 24 h | **The full AI loop** (5-person circle, unsigned escalation plan, a clear gap) |
+| Rita Feldman | 81 F | Metastatic breast ca · COPD GOLD III | 4 – Identified | 🔴 red | ACP checkpoint missed after 14 days | Missed-checkpoint / follow-up discipline |
+| Naveen Patel | 76 M | Advanced Parkinson · mild cognitive impairment | 4 – Identified | 🟠 amber | Caregiver phone unconfirmed in 90 days | Caregiver contact / safety-net gap |
+| Grace Lam | 69 F | Pancreatic adeno · CKD stage 4 | 4 – Active | 🟠 amber | Med reconciliation overdue after home-care referral | Medication safety / overdue follow-up |
+| William Cho | 84 M | End-stage CHF · CKD5 (no dialysis by choice) | 4 – End-stage / imminent | 🟢 green | Six-week SDM check-in due | Comfort-focused / imminent transition |
+
+> **Lead the demo with John Karras.** He has a rich, realistic 5-person circle (Maria Okafor CM · Dr. Karen Lai GP · S. Tran community nurse · Dr. M. Patel palliative · Helen Karras daughter/SDM), an unsigned escalation plan (4 days overdue), and a clear care gap ("ride to appointments") — so every step of the loop has something real to show.
+
+### 3.3 The demo loop — detailed timed script (~5 minutes)
+
+> Do this on `http://localhost:8787` (backend running, status line **green** "Local AI online · Ollama …"). Select **John Karras** on the left, open **Care Circle & Loop → Voice Populate (Start Visit)**.
+
+| Step | You do (click) | You say | You see on screen |
+|---|---|---|---|
+| 0 | Select John, open **Voice Populate** | "This is John — red, after-hours loopback." | Status line: **Local AI online · Ollama \<model\>** (green) |
+| 1 | **▶ Start** → (live mic) *or* **Paste transcript** | "I'll paste a real CM–patient call." | A raw transcript box fills (mic transcribes live, or you paste) |
+| 2 | **✂ Split speakers (AI)** | "The model separates Maria's voice from John's." | One blob becomes **CM / Patient turns** (clean speaker split + punctuation) |
+| 3 | **✨ Extract care circle (AI)** | "Now it pulls the people, the gaps, and the safety risks." | Cards appear: **Dr. Patel, Dr. Karen Lai, Helen (SDM), S. Tran, John** + **gaps: "ride to appointments", "escalation plan unsigned"** + **risk: "dyspnea / SDM exhausted"** |
+| 4 | **✎ Edit** a field if needed, then **Confirm & close the loop** | "The CM confirms — she's the decision-maker, not the AI." | **✓ Loop closed · N members · M follow-ups assigned**; each gap becomes a **task with an owner** (ride→Navigator, unsigned plan→CM/GP) |
+| 5 | **🔔 Notify circle via QR** | "The circle gets pinged through the QR hub." | Marked **Circle notified via QR (N)**; PHIPA-style log entry |
+| 6 | **Open loop tasks →** | "Now it's tracked, not left open." | Follow-ups flip **In progress**; the loop is visibly closed |
+| 7 | **Patient Control** tab | "And John decides who sees this." | Toggle a member to **Read-only / No access** → page updates + **audit log** |
+
+**Sample transcript to paste (raw, as if recorded):**
+```
+hi john checking in after the after hours call how are you feeling
+im a bit short of breath at night dr patel at southlake sees me for the chemo and the comfort plan
+my gp is dr karen lai at georgina my daughter helen is helping with the meds but shes getting tired
+my home nurse comes on tuesdays and we still need a ride to appointments the escalation plan hasnt been signed yet
+```
+**Expected split →** CM: *"Hi John, checking in after the after-hours call. How are you feeling?"* · Patient: *"I'm a bit short of breath at night. Dr. Patel at Southlake sees me… my daughter Helen is helping with the meds… we still need a ride to appointments. The escalation plan hasn't been signed yet."*
+**Expected extraction →** members: **Dr. M. Patel** (palliative · Southlake), **Dr. Karen Lai** (GP · Georgina), **Helen Karras** (daughter / SDM), **home nurse** (S. Tran · atHome), **John Karras** (patient) · gaps: **ride to appointments**, **escalation plan unsigned** · risks: **after-hours dyspnea**, **SDM exhausted**.
+
+> **Honest framing to keep saying:** the model *proposes*, the CM *decides* — that human-in-the-loop confirm step is the feature, not a workaround. And if the Ollama backend is off, the app still works and **honestly labels** it "AI offline · built-in rules".
+
 
 ---
 
