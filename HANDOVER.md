@@ -264,15 +264,19 @@ Then open **`http://localhost:8787`**, go to Care Circle → Voice Populate: the
 
 **What the team used for testing — and the constraint.** Our test machine ran **`gemma3:1b`** (a **1-billion-parameter** local model) **because the test PC's disk storage (and memory) could not comfortably hold a larger model.** A 1B model is fast and small but its extraction is **occasionally incomplete or slightly off** — that's *by design in the demo* (the framing is always: **"the AI drafts, the human CM confirms"**).
 
-**Recommendation.** For production use Southlake should run a **larger local model** — this is a **drop-in change** (just set `OLLAMA_MODEL`; no code changes, and it keeps the **"no cloud / PHI stays on-site"** constraint intact). In order:
+**Recommendation.** For production use Southlake should run a **larger local model** — a **drop-in change** (just set `OLLAMA_MODEL`; no code changes; keeps the **no-cloud / PHI-stays-on-site** constraint). **Pick by machine tier (RAM):**
 
-| Model | Approx. disk (Q4) | RAM needed | Inference (CPU) | Notes |
-|---|---|---|---|---|
-| `gemma3:1b` (what we tested) | ~0.5 GB | ~2–3 GB | fast (~5–15 s) | minimum; extraction sometimes incomplete |
-| **`llama3.1:8b`** ⭐ recommended | ~4.9 GB | ~8 GB | ~15–45 s | best quality/size; our stated production target |
-| `gemma2:9b` / `mistral:7b` | ~5 GB | ~8 GB | ~15–45 s | good alternatives |
-| **`qwen2.5:14b`** | ~9 GB | ~16 GB | ~40–90 s | clearly better structured extraction; fewer missed members |
-| `llama3.1:70b` | ~40 GB | ~48 GB+ | GPU only | highest quality; needs a GPU box |
+> **8 GB workstation → `gemma3:1b` (1B).** 16 GB / dedicated box → `llama3.1:8b` / 8–9B. 32 GB / GPU box → `qwen2.5:14b` (14B). GPU workstation → `llama3.1:70b`. Bigger = better extraction but slower + more RAM; **1B is the reliable floor.**
+
+| Tier — fits on | Model | disk (Q4) | RAM | Inference (CPU) | Notes |
+|---|---|---|---|---|---|
+| **T1 · 8 GB workstation** | `gemma3:1b` ⭐ (what we tested) | ~0.5 GB | ~2–3 GB | fast (~5–15 s) | the safe default on an 8 GB box; extraction sometimes incomplete → "AI drafts, CM confirms" |
+| **T2 · 16 GB / dedicated on-site box** | **`llama3.1:8b`** ⭐ recommended | ~4.9 GB | ~8 GB | ~15–45 s | best quality/size; our stated production target |
+| T2 · 16 GB | `gemma2:9b` / `mistral:7b` | ~5 GB | ~8 GB | ~15–45 s | good alternatives |
+| **T3 · 32 GB / GPU box** | **`qwen2.5:14b`** ⭐ | ~9 GB | ~16 GB | ~40–90 s | clearly better structured extraction; fewer missed members |
+| **T4 · GPU workstation** | `llama3.1:70b` | ~40 GB | ~48 GB+ | GPU only | highest quality; needs a GPU box |
+
+> **On an 8 GB box, don't set it to 8B just because it "fits."** An 8B model's ~8 GB RAM barely fits and, on CPU, it thrashes / can hang — we saw exactly that. **On 8 GB, use `gemma3:1b`** (or the tag that's actually there from `ollama list`); move to 8–14B only when you have **≥16 GB** (or a GPU).
 
 **Best practice for handover:** put the bigger model on a **dedicated on-site "PHI-safe AI box"** (ideally with a GPU, e.g. 12–16 GB VRAM → 8B/14B run in seconds), and point the backend at it:
 ```bash
