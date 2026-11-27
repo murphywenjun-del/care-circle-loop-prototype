@@ -8525,6 +8525,23 @@ if (location.search.includes('test=1')) {
     }, true);
     document.addEventListener('change', function (e) { if (e.target.closest && e.target.closest('.pc-control-item[data-pc]')) persistPC(); }, true);
     document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.pc-revoke-btn')) { setTimeout(persistPC, 40); } }, true);
+    // "Confirm & add to circle" -> persist the CONFIRMED set + recompute complexity from confirmed members
+    document.addEventListener('click', function (e) {
+      var c = e.target.closest && e.target.closest('.voice-confirm-btn');
+      if (!c) return;
+      setTimeout(function () {
+        var panel = c.closest('.voice-mode') || document.querySelector('.voice-mode');
+        if (!panel) return;
+        var items = Array.prototype.slice.call(panel.querySelectorAll('.voice-extract-item[data-ai="1"]'));
+        var members = items.map(function (it) { var f = it.querySelector('.ve-field'); var v = it.querySelector('.ve-value'); return { role: f ? f.textContent.trim() : 'member', name: v ? v.textContent.trim() : '' }; }).filter(function (m) { return m.name; });
+        var ai = lsGet('ai') || {};
+        lsSet('confirmed', { at: new Date().toISOString(), count: members.length, members: members });
+        var cc = complexity({ members: members, gaps: ai.gaps || [], risks: ai.risks || [] });
+        var status = panel.querySelector('.cc-ai-status');
+        if (status) { status.textContent = '\u2713 ' + members.length + ' confirmed into circle \u00b7 persisted \u00b7 complexity ' + cc.band + ' (' + cc.score + ')'; status.style.color = 'var(--green)'; }
+        toast(members.length + ' confirmed into care circle \u00b7 saved to this browser');
+      }, 120);
+    }, true);
     // also enhance if a voice panel is already present at load, and keep trying briefly
     setTimeout(function () { enhanceVoice(document); }, 800);
     var polls = 0; var iv = setInterval(function () { enhanceVoice(document); if (++polls > 20) clearInterval(iv); }, 400);
