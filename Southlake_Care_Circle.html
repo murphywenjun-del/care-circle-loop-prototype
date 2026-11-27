@@ -7672,23 +7672,30 @@ function generateQRGrid(seed, size = 7) {
     });
   });
 
-  // P1: Voice recording toggle
+  // P1: Voice recording toggle — REAL mic (Web Speech). Dictation fills the transcript below.
   document.addEventListener('click', function(e) {
     var btn = e.target.closest('#voiceToggleBtn');
     if (!btn) return;
     var status = document.getElementById('voiceRecStatus');
     var recBtn = document.getElementById('voiceRecBtn');
-    var isRecording = btn.classList.toggle('recording');
-    if (isRecording) {
+    if (typeof window.__ccLiveMic !== 'function') {
+      if (status) { status.textContent = 'Mic unavailable'; status.className = 'voice-rec-status paused'; }
+      showToast('Live mic unavailable in this browser — use Paste transcript instead.');
+      return;
+    }
+    var panel = btn.closest('.voice-mode') || document.querySelector('.voice-mode');
+    window.__ccLiveMic(panel); // toggles start/stop via internal state
+    var active = !!window.__ccLiveMic._rec;
+    if (active) {
       btn.innerHTML = '⏸ Stop Recording';
-      if (status) { status.textContent = '● Recording...'; status.className = 'voice-rec-status recording'; }
+      if (status) { status.textContent = '● Live recording…'; status.className = 'voice-rec-status recording'; }
       if (recBtn) recBtn.classList.add('recording');
-      showToast('🎙 Recording started. Speak naturally — system extracts in real-time.');
+      showToast('🎙 Live mic on — speak the conversation; it fills the transcript below, then run Extract (AI).');
     } else {
       btn.innerHTML = '<span class="rec-label">🎙 </span>Start Recording';
       if (status) { status.textContent = 'Ready'; status.className = 'voice-rec-status idle'; }
       if (recBtn) recBtn.classList.remove('recording');
-      showToast('⏸ Recording stopped. 6 items extracted — review below.');
+      showToast('⏸ Stopped · transcript ready — run Extract (AI) below.');
     }
   });
 
@@ -8414,7 +8421,6 @@ if (location.search.includes('test=1')) {
 
   function currentTranscript(panel) {
     var parts = [];
-    var live = panel.querySelector('.cc-live-text'); if (live && live.textContent.trim()) parts.push(live.textContent.trim());
     var ta = panel.querySelector('.cc-paste-box'); if (ta && ta.value.trim()) parts.push(ta.value.trim());
     var vt = panel.querySelector('.voice-transcript'); if (vt) vt.querySelectorAll('p').forEach(function (p) { var t = p.textContent.trim(); if (t) parts.push(t); });
     return parts.join('\n');
@@ -8434,12 +8440,22 @@ if (location.search.includes('test=1')) {
     }
     var rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = 'en-US';
     var buf = '';
-    rec.onresult = function (e) { buf = ''; for (var i = 0; i < e.results.length; i++) buf += e.results[i][0].transcript; live.querySelector('.cc-live-text').textContent = buf; var ta = panel.querySelector('.cc-paste-box'); if (ta) ta.value = buf; };
+    rec.onresult = function (e) {
+      buf = ''; var finals = '';
+      for (var i = 0; i < e.results.length; i++) { if (e.results[i].isFinal) finals += e.results[i][0].transcript; else buf += e.results[i][0].transcript; }
+      var cap = live.querySelector('.cc-live-text'); if (cap) cap.textContent = (buf || finals).trim();
+      if (finals.trim()) {
+        var vt = panel.querySelector('.voice-transcript');
+        if (vt) { var p = document.createElement('p'); p.innerHTML = '<span class="v-speaker" style="color:var(--red)">\ud83d\udc41 Live dictation:</span> ' + finals.trim().replace(/</g, '&lt;'); vt.appendChild(p); vt.scrollTop = vt.scrollHeight; }
+      }
+    };
     rec.onstart = function () { status.textContent = 'Listening… speak the conversation.'; status.style.color = 'var(--red)'; };
     rec.onend = function () { status.textContent = 'Transcript ready · run Extract.'; status.style.color = 'var(--green)'; };
     rec.onerror = function (e) { status.textContent = 'Mic error (' + e.error + ') · use Paste.'; status.style.color = 'var(--amber)'; };
     startLiveMic._rec = rec; rec.start();
   }
+  window.__ccLiveMic = startLiveMic;
+  window.__ccLiveMicStop = function () { try { if (startLiveMic._rec) startLiveMic._rec.stop(); } catch (e) {} };
 
   async function runExtract(panel) {
     var status = panel.querySelector('.cc-ai-status');
@@ -8470,17 +8486,15 @@ if (location.search.includes('test=1')) {
     tb.className = 'cc-ai-toolbar';
     tb.style.cssText = 'display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin-bottom:.6rem;padding:.5rem .6rem;background:var(--soft);border:1px solid var(--line);border-radius:8px';
     tb.innerHTML =
-      '<button class="cc-live-mic" style="background:var(--red);color:#fff;border:none;border-radius:6px;padding:.35rem .6rem;font-size:.74rem;font-weight:600;cursor:pointer">🎙 Live mic</button>'
-      + '<button class="cc-paste" style="background:#fff;color:var(--brand-2);border:1px solid var(--line);border-radius:6px;padding:.35rem .6rem;font-size:.74rem;font-weight:600;cursor:pointer">📋 Paste transcript</button>'
+      '<button class="cc-paste" style="background:#fff;color:var(--brand-2);border:1px solid var(--line);border-radius:6px;padding:.35rem .6rem;font-size:.74rem;font-weight:600;cursor:pointer">📋 Paste transcript</button>'
       + '<button class="cc-extract" style="background:var(--brand);color:#fff;border:none;border-radius:6px;padding:.35rem .7rem;font-size:.76rem;font-weight:700;cursor:pointer">✨ Extract care circle (AI)</button>'
       + '<span class="cc-ai-status" style="font-size:.7rem;color:var(--muted);margin-left:auto">Checking local AI…</span>';
     panel.insertBefore(tb, panel.querySelector('.voice-transcript'));
     var pb = document.createElement('div');
     pb.style.cssText = 'margin-bottom:.6rem';
     pb.innerHTML = '<label style="font-size:.7rem;color:var(--muted);font-weight:600">Pasted / dictated conversation (fed to AI extraction):</label>'
-      + '<textarea class="cc-paste-box" placeholder="Paste the CM–patient conversation, or run Live mic to fill this…" style="width:100%;min-height:56px;margin-top:.25rem;font-size:.8rem;padding:.4rem;border:1px solid var(--line);border-radius:8px;box-sizing:border-box"></textarea>';
+      + '<textarea class="cc-paste-box" placeholder="Paste the CM–patient conversation, or use Start Recording above to dictate it…" style="width:100%;min-height:56px;margin-top:.25rem;font-size:.8rem;padding:.4rem;border:1px solid var(--line);border-radius:8px;box-sizing:border-box"></textarea>';
     panel.insertBefore(pb, panel.querySelector('.voice-transcript'));
-    tb.querySelector('.cc-live-mic').onclick = function () { startLiveMic(panel); };
     tb.querySelector('.cc-paste').onclick = function () { pb.scrollIntoView({ block: 'center' }); pb.querySelector('textarea').focus(); };
     tb.querySelector('.cc-extract').onclick = function () { runExtract(panel); };
     // status: reflect AI availability + persisted extraction
