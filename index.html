@@ -8560,7 +8560,7 @@ if (location.search.includes('test=1')) {
       + '<textarea class="cc-raw" style="width:100%;min-height:64px;margin-top:.25rem;font-size:.8rem;padding:.4rem;border:1px solid var(--line);border-radius:8px;box-sizing:border-box;resize:vertical"></textarea>';
     panel.insertBefore(rawWrap, vt);
     var raw = rawWrap.querySelector('.cc-raw');
-    raw.value = (lsGet('raw') || '').trim() ? lsGet('raw') : "hi john checking in who do you see right now and who helps you at home i see dr patel at southlake for my chemo every other week and dr chen for primary care my daughter helen helps with my meds the palliative team talked about hospice but it has not started i need a ride to my appointments and im worried about falling";
+    raw.value = (lsGet('raw') || '').trim() ? lsGet('raw') : "hi john who do you see right now and who helps at home i see dr patel at southlake for chemo and my daughter helen helps with my meds";
     raw.addEventListener('change', function () { lsSet('raw', raw.value); });
     // turns container styling
     if (vt) vt.style.cssText = 'background:#fff;border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;min-height:56px;max-height:260px;overflow-y:auto;margin-bottom:.7rem;font-size:.85rem;line-height:1.5';
