@@ -4575,6 +4575,8 @@ window.syncQRStats = function () {
     });
   } catch (_) {}
 };
+// global toast alias -> every bare toast(...) call across scripts resolves to showToast
+if (typeof window.toast !== 'function') window.toast = function (msg) { if (window.showToast) window.showToast(msg); };
 const circleHandoffs = {john:[
   {title:"Home safety assessment",task:"Closed",service:"Connected",need:"In progress",note:"Home visit completed; follow up on two safety recommendations."},
   {title:"Palliative pharmacy referral",task:"In progress",service:"Waiting",need:"Unmet",note:"Referral sent; intake has not confirmed the PRN kit."},
