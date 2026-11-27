@@ -8459,7 +8459,26 @@ if (location.search.includes('test=1')) {
           return '<div class="cc-turn" style="margin-bottom:.55rem;display:flex;gap:.45rem;align-items:flex-start">'
             + '<select class="cc-turn-spk" style="border:1px solid ' + col + ';color:' + col + ';border-radius:6px;padding:.3rem .3rem;font-size:.72rem;font-weight:700;background:#fff;min-width:62px;flex-shrink:0">' + opts + '</select>'
             + '<div class="cc-turn-text" contenteditable="true" style="flex:1;outline:none;border-bottom:1px dashed var(--line);padding:.15rem .1rem;font-size:.85rem;min-height:1.3rem;line-height:1.5">' + esc(t.text || '') + '</div></div>';
-        }).join('');
+        }).join('')
+      + '<button class="cc-addturn" style="margin-top:.3rem;background:#fff;color:var(--brand-2);border:1px dashed var(--line);border-radius:6px;padding:.3rem .55rem;font-size:.72rem;font-weight:600;cursor:pointer">+ add a speaker turn</button>';
+  }
+
+  function persistTurns(panel) {
+    var out = []; panel.querySelectorAll('.cc-turn').forEach(function (t) { var s = ((t.querySelector('.cc-turn-spk') || {}).value) || 'Other'; var el = t.querySelector('.cc-turn-text'); out.push({ speaker: s, text: el ? el.textContent.replace(/\u00a0/g, '').trim() : '' }); });
+    lsSet('turns', out);
+  }
+
+  function addTurn(panel) {
+    var vt = panel.querySelector('.voice-transcript'); if (!vt) return;
+    var opts = ['CM', 'Patient', 'Other'].map(function (o) { return '<option>' + o + '</option>'; }).join('');
+    var d = document.createElement('div');
+    d.className = 'cc-turn';
+    d.style.cssText = 'margin-bottom:.55rem;display:flex;gap:.45rem;align-items:flex-start';
+    d.innerHTML = '<select class="cc-turn-spk" style="border:1px solid var(--purple);color:var(--purple);border-radius:6px;padding:.3rem .3rem;font-size:.72rem;font-weight:700;background:#fff;min-width:62px;flex-shrink:0">' + opts + '</select>'
+      + '<div class="cc-turn-text" contenteditable="true" style="flex:1;outline:none;border-bottom:1px dashed var(--line);padding:.15rem .1rem;font-size:.85rem;min-height:1.3rem;line-height:1.5">&nbsp;</div>';
+    vt.insertBefore(d, vt.querySelector('.cc-addturn'));
+    var t = d.querySelector('.cc-turn-text'); if (t) t.focus();
+    persistTurns(panel);
   }
 
   async function splitSpeakers(panel) {
@@ -8557,8 +8576,11 @@ if (location.search.includes('test=1')) {
     tb.querySelector('.cc-record').onclick = function () { if (startRecord._rec) { window.__ccStopRecord(); this.innerHTML = '\ud83d\udc41 record'; } else { startRecord(panel); this.innerHTML = '\u23f9 stop'; } };
     tb.querySelector('.cc-split').onclick = function () { splitSpeakers(panel); };
     tb.querySelector('.cc-extract').onclick = function () { runExtract(panel); };
-    // persist turns on edit
-    if (vt) vt.addEventListener('change', function () { var out = []; vt.querySelectorAll('.cc-turn').forEach(function (t) { var s = ((t.querySelector('.cc-turn-spk') || {}).value) || 'Other'; var el = t.querySelector('.cc-turn-text'); out.push({ speaker: s, text: el ? el.textContent.trim() : '' }); }); lsSet('turns', out); });
+    // persist turns on edit; allow adding a speaker turn (human fix when AI under-splits)
+    if (vt) {
+      vt.addEventListener('change', function () { persistTurns(panel); });
+      vt.addEventListener('click', function (e) { if (e.target && e.target.classList && e.target.classList.contains('cc-addturn')) addTurn(panel); });
+    }
 
     var saved = lsGet('ai');
     if (saved && saved.members && saved.members.length) renderExtracts(panel, { source: saved.source, model: saved.model, members: saved.members, gaps: saved.gaps, risks: saved.risks, fallbackReason: 'restored' });
