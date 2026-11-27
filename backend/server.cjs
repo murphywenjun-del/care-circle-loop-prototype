@@ -96,7 +96,7 @@ async function extract(input) {
         { role: 'system', content: SYSTEM_PROMPT },
         { role: 'user', content: userPrompt }
       ],
-      options: { temperature: 0.1, num_predict: 700 }
+      options: { temperature: 0.1, num_predict: 350 }
     }),
     signal: AbortSignal.timeout(150000)
   });
