@@ -6202,7 +6202,7 @@ function renderVoicePanel(patient) {
       <div class="voice-actions" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">
         <button class="voice-edit-btn" style="background:var(--amber);color:#fff">✎ Edit extraction</button>
         <button class="voice-save-btn hidden" style="background:var(--green);color:#fff">💾 Save changes</button>
-        <button class="voice-confirm-btn">Confirm &amp; add to circle</button>
+        <button class="voice-confirm-btn">Confirm &amp; close the loop</button>
         <button class="voice-discard-btn">Discard</button>
         <small class="muted" style="align-self:center;margin-left:auto">Patient consent: <strong style="color:var(--green)">granted</strong> · edits are logged per PHIPA</small>
       </div>
@@ -8570,6 +8570,13 @@ if (location.search.includes('test=1')) {
     // restore prior extraction
     var saved = lsGet('ai');
     if (saved && saved.members && saved.members.length) renderExtracts(panel, { source: saved.source, model: saved.model, members: saved.members, gaps: saved.gaps, risks: saved.risks, fallbackReason: 'restored' });
+    // restore a closed-loop state across refresh
+    var savedLoop = lsGet('loop');
+    if (savedLoop && savedLoop.closed) {
+      var lb = document.createElement('div');
+      lb.innerHTML = '<div style="margin-top:.9rem;border:1px solid var(--green);border-left:4px solid var(--green);background:var(--green-bg);border-radius:10px;padding:.55rem .75rem;font-size:.76rem"><b style="color:var(--green)">\u2713 Loop closed</b> \u00b7 ' + (savedLoop.members || []).length + ' members in care circle \u00b7 ' + (savedLoop.tasks || []).length + ' follow-ups' + (savedLoop.notified ? ' \u00b7 circle notified' : '') + '</div>';
+      var vx2 = panel.querySelector('.voice-extracts'); if (vx2) vx2.after(lb);
+    }
     setTimeout(function () {
       var status = panel.querySelector('.cc-ai-status');
       if (status) { status.textContent = ai.online ? 'Local AI online \u00b7 Ollama ' + (ai.model || AI_MODEL) : 'Local AI offline \u00b7 built-in rules in use'; status.style.color = ai.online ? 'var(--green)' : 'var(--amber)'; }
@@ -8607,7 +8614,39 @@ if (location.search.includes('test=1')) {
     }, true);
     document.addEventListener('change', function (e) { if (e.target.closest && e.target.closest('.pc-control-item[data-pc]')) persistPC(); }, true);
     document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.pc-revoke-btn')) { setTimeout(persistPC, 40); } }, true);
-    // "Confirm & add to circle" -> persist the CONFIRMED set + recompute complexity from confirmed members
+    // "Confirm & close the loop" -> confirm the care circle, turn the care GAPS into assigned
+    // follow-up tasks, and mark the loop closed (a visible, consequential next step after extract)
+    function suggestOwner(gap) {
+      var g = (gap || '').toLowerCase();
+      if (/ride|transport|drive|appointment|travel/.test(g)) return 'Navigator \u00b7 Karen';
+      if (/hospice|palliative/.test(g)) return 'Palliative team';
+      if (/med|fall|home|caregiver|help|social/.test(g)) return 'Family / SDM \u00b7 Helen';
+      return 'CM \u00b7 Maria Okafor';
+    }
+    function renderLoopClosed(panel, loop) {
+      var ex = panel.querySelector('.voice-extracts');
+      var host = document.createElement('div');
+      host.className = 'cc-loop-closed';
+      var tasks = loop.tasks || [];
+      host.innerHTML =
+        '<div style="margin-top:.9rem;border:1px solid var(--green);border-left:4px solid var(--green);background:var(--green-bg);border-radius:10px;padding:.75rem .85rem">'
+        + '<div style="font-weight:800;color:var(--green);font-size:.9rem">\u2713 Loop closed \u00b7 ' + (loop.members || []).length + ' members in care circle \u00b7 ' + tasks.length + ' follow-ups assigned</div>'
+        + '<div style="font-size:.72rem;color:var(--muted);margin:.35rem 0 .4rem;line-height:1.4">The confirmed circle is now active. Each open care gap became an assigned follow-up, so the loop is tracked \u2014 not left open:</div>'
+        + (tasks.length ? '<div>' + tasks.map(function (t) {
+            return '<div style="display:flex;gap:.55rem;align-items:center;padding:.35rem 0;border-top:1px solid rgba(0,0,0,.07)">'
+              + '<span style="flex:1;font-size:.78rem">\u2022 ' + esc(t.text) + '</span>'
+              + '<span style="font-size:.68rem;color:var(--muted);white-space:nowrap">\u2192 ' + esc(t.owner) + ' \u00b7 ' + t.status + '</span></div>';
+          }).join('') + '</div>' : '<div style="font-size:.76rem;color:var(--muted)">No open gaps \u2014 circle confirmed, nothing left to close.</div>')
+        + '<div style="margin-top:.7rem;display:flex;gap:.5rem;flex-wrap:wrap">'
+        + '<button class="cc-notify-circle" style="background:var(--brand);color:#fff;border:none;border-radius:7px;padding:.45rem .8rem;font-size:.74rem;font-weight:700;cursor:pointer">\ud83d\udd14 Notify circle via QR</button>'
+        + '<button class="cc-open-loop" style="background:#fff;color:var(--brand-2);border:1px solid var(--line);border-radius:7px;padding:.45rem .8rem;font-size:.74rem;font-weight:600;cursor:pointer">Open loop tasks \u2192</button>'
+        + '</div></div>';
+      if (ex) ex.after(host); else panel.appendChild(host);
+      var nb = host.querySelector('.cc-notify-circle');
+      nb.onclick = function () { loop.notified = true; lsSet('loop', loop); nb.textContent = '\u2713 Circle notified via QR (' + (loop.members || []).length + ')'; nb.disabled = true; nb.style.opacity = '.7'; toast('Circle notified via QR \u00b7 ' + (loop.members || []).length + ' members'); };
+      var ob = host.querySelector('.cc-open-loop');
+      ob.onclick = function () { loop.tasks.forEach(function (t) { t.status = 'In progress'; }); lsSet('loop', loop); ob.textContent = '\u2713 ' + tasks.length + ' follow-ups in progress'; ob.disabled = true; ob.style.opacity = '.7'; toast(tasks.length + ' follow-ups moved to "In progress" \u2014 the loop is now being worked'); };
+    }
     document.addEventListener('click', function (e) {
       var c = e.target.closest && e.target.closest('.voice-confirm-btn');
       if (!c) return;
@@ -8615,13 +8654,25 @@ if (location.search.includes('test=1')) {
         var panel = c.closest('.voice-mode') || document.querySelector('.voice-mode');
         if (!panel) return;
         var items = Array.prototype.slice.call(panel.querySelectorAll('.voice-extract-item[data-ai="1"]'));
-        var members = items.map(function (it) { var f = it.querySelector('.ve-field'); var v = it.querySelector('.ve-value'); return { role: f ? f.textContent.trim() : 'member', name: v ? v.textContent.trim() : '' }; }).filter(function (m) { return m.name; });
+        var members = items.map(function (it) { var f = it.querySelector('.ve-field'); var v = it.querySelector('.ve-value'); var d = it.querySelector('.ve-value+div'); return { role: f ? f.textContent.trim() : 'member', name: v ? v.textContent.trim() : '', desc: d ? d.textContent.trim() : '' }; }).filter(function (m) { return m.name; });
         var ai = lsGet('ai') || {};
-        lsSet('confirmed', { at: new Date().toISOString(), count: members.length, members: members });
-        var cc = complexity({ members: members, gaps: ai.gaps || [], risks: ai.risks || [] });
+        var gaps = (ai.gaps || []);
+        var tasks = gaps.map(function (g) { return { text: g, owner: suggestOwner(g), due: 'This week', status: 'Assigned' }; });
+        // if the extract found no explicit gaps, the loop still verifies the newly-added circle members
+        if (!tasks.length && members.length) {
+          tasks = members.slice(0, 2).map(function (m) { return { text: 'Verify contact & confirm ' + (m.role || 'role') + ' \u2014 ' + m.name, owner: suggestOwner(m.name), due: 'This week', status: 'Assigned' }; });
+        }
+        var loop = { at: new Date().toISOString(), closed: true, members: members, tasks: tasks, notified: false };
+        lsSet('confirmed', { at: loop.at, count: members.length, members: members });
+        lsSet('loop', loop);
+        var cc = complexity({ members: members, gaps: gaps, risks: ai.risks || [] });
         var status = panel.querySelector('.cc-ai-status');
-        if (status) { status.textContent = '\u2713 ' + members.length + ' confirmed into circle \u00b7 persisted \u00b7 complexity ' + cc.band + ' (' + cc.score + ')'; status.style.color = 'var(--green)'; }
-        toast(members.length + ' confirmed into care circle \u00b7 saved to this browser');
+        if (status) { status.textContent = '\u2713 Loop closed \u00b7 ' + members.length + ' members \u00b7 ' + tasks.length + ' follow-ups assigned \u00b7 complexity ' + cc.band; status.style.color = 'var(--green)'; }
+        renderLoopClosed(panel, loop);
+        c.textContent = '\u2713 Loop closed \u00b7 ' + members.length + ' members \u00b7 ' + tasks.length + ' follow-ups';
+        c.disabled = true; c.style.opacity = '.65';
+        Array.prototype.slice.call(panel.querySelectorAll('.voice-discard-btn, .voice-edit-btn')).forEach(function (b) { b.style.opacity = '.4'; b.disabled = true; });
+        toast('Loop closed \u00b7 ' + members.length + ' members confirmed \u00b7 ' + tasks.length + ' follow-ups assigned');
       }, 120);
     }, true);
     // also enhance if a voice panel is already present at load, and keep trying briefly
