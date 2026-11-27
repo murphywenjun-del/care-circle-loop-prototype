@@ -5977,7 +5977,12 @@ function bindEvents(){
     setView("loopbackView");
     showToast("Loopback form opened for hospital update.");
   });
-  $("#openConnectingBtn").addEventListener("click",()=>showToast("ConnectingOntario opened (mock)."));
+  $("#openConnectingBtn").addEventListener("click",()=>{
+    const p=selectedPatient();
+    lbSelectedPatient=p.id; lbMode="new"; setView("loopbackView");
+    addActivity("ConnectingOntario handoff",`${p.name}: external hospital handoff routed — continue the update in the loopback view.`);
+    showToast("ConnectingOntario handoff prepared · continuing in loopback");
+  });
 
   // Resolve top blocker
   $("#resolveBlockerBtn").addEventListener("click",()=>{
@@ -6082,14 +6087,20 @@ function bindEvents(){
          <li>QR code to live one-pager</li>
        </ul>
        <p style="font-size:.8rem;color:var(--muted)">In production: PDF download + optional print at FHT reception.</p>`,
-      [{label:"Close",kind:"ghost",action:()=>{}},{label:"Generate PDF",kind:"primary",action:()=>showToast("Wallet card PDF generated.")}]);
+      [{label:"Close",kind:"ghost",action:()=>{}},{label:"Print wallet card",kind:"primary",action:()=>{window.print();showToast("Print dialog opened — save as PDF to hand to the patient at reception")}}]);
   });
 
   // Huddle
   $("#meetingModeBtn").addEventListener("click",()=>{ meetingIndex=0; renderMeetingCard(); $("#meetingDialog").showModal(); });
   $("#meetingPrevBtn").addEventListener("click",()=>{ meetingIndex=Math.max(0,meetingIndex-1); renderMeetingCard(); });
   $("#meetingNextBtn").addEventListener("click",()=>{ meetingIndex=Math.min(agenda.length-1,meetingIndex+1); renderMeetingCard(); });
-  $("#exportAgendaBtn").addEventListener("click",()=>showToast("Agenda PDF exported."));
+  $("#exportAgendaBtn").addEventListener("click",()=>{
+    const txt="Huddle agenda\n"+agenda.map((a,i)=>`${i+1}. ${a[0]} — ${a[1]} (${a[2]})`).join("\n");
+    const done=()=>showToast("Agenda copied to clipboard ("+agenda.length+" items)");
+    const fail=()=>showToast("Copy blocked — select the agenda text and press \u2318C");
+    if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(done,fail); }
+    else { var ta=document.createElement("textarea"); ta.value=txt; document.body.appendChild(ta); ta.select(); try{document.execCommand("copy");done();}catch(e){fail();} ta.remove(); }
+  });
   $("#addAgendaBtn").addEventListener("click",()=>{
     const p = selectedPatient();
     if(!agenda.find(a=>a[0]===p.name)) agenda.unshift([p.name, p.action, p.owner]);
