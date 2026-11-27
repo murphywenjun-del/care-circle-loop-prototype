@@ -4642,7 +4642,7 @@ function renderCareCircle(){
   const renderers={circle:renderCircleOverview,extract:renderCircleExtract,patientCard:renderCirclePatientCard,navigator:renderCircleNavigator,transition:renderCircleTransition,
   voice:function(){ return (typeof renderVoicePanel === "function") ? renderVoicePanel(p.id) : "<div class=\"card\"><h3>🎙 Voice Populate</h3><p class=\"muted\">Live conversation to auto-extract. CM just confirms.</p></div>";},
   consent:function(){ return (typeof renderConsentPanel === "function") ? renderConsentPanel(p.id) : "<div class=\"card\"><h3>✓ Consent &amp; Access</h3><p class=\"muted\">Patient controls who sees their circle.</p></div>";},
-  "patient-control":function(){ return "<div class=\"card\"><h3>📱 Patient Control</h3><p class=\"muted\">Patient decides who is in their circle. See the phone mockup in the demo tour.</p></div>";},clinical:function(){ return (typeof renderClinicalPanel === "function") ? renderClinicalPanel(p.id) : "<div class=\"card\"><h3>🩺 Clinical Assessment</h3><p class=\"muted\">Family-reported change → CM in-scope assessment → hospital partner coordination.</p></div>";}};
+  "patient-control":function(){ return (typeof buildPatientCtrl === "function") ? buildPatientCtrl(p.id) : "<div class=\"card\"><h3>📱 Patient Control</h3><p class=\"muted\">Patient decides who can see their care circle.</p></div>";},clinical:function(){ return (typeof renderClinicalPanel === "function") ? renderClinicalPanel(p.id) : "<div class=\"card\"><h3>🩺 Clinical Assessment</h3><p class=\"muted\">Family-reported change → CM in-scope assessment → hospital partner coordination.</p></div>";}};
   $("#circleFeaturePanel").innerHTML=renderers[circleTab]();
 }
 function circleCard(title,content,extra=""){return `<article class="circle-card"><div class="card-title"><h3>${title}</h3>${extra}</div>${content}</article>`;}
@@ -6501,15 +6501,10 @@ document.addEventListener('click', function(e) {
 }, true);
 
 
-/* ========== PATIENT CONTROL TAB ========== */
-document.addEventListener('click', function(e) {
-  const btn = e.target.closest('[data-circle-tab="patient-control"]');
-  if (!btn) return;
-  const panel = document.getElementById('circleFeaturePanel');
-  const selectedRow = document.querySelector('.circle-patient-row.selected');
-  const pid = selectedRow?.dataset.pid || 'jarras';
-  const p = patients.find(x => x.id === pid) || patients[0];
-  panel.innerHTML = `
+/* ========== PATIENT CONTROL TAB (single source: buildPatientCtrl) ========== */
+window.buildPatientCtrl = function(pid){
+  const p = (typeof patients !== 'undefined' && patients.length) ? (patients.find(x => x.id === pid) || patients[0]) : { name: 'Margaret Karras' };
+  return `
     <div class="patient-ctrl-view">
       <div class="patient-ctrl-header">
         <div class="pc-avatar">${p.name.split(' ').map(w=>w[0]).join('').slice(0,2)}</div>
@@ -6523,20 +6518,24 @@ document.addEventListener('click', function(e) {
         <h4>👁 Who can see my care circle</h4>
         <p>Below are the providers and services in my care circle. I control who can access my information. My Care Manager (Maria Okafor) manages the list on my behalf, but I can override any choice.</p>
         <div class="pc-controls">
-          <div class="pc-control-item">
+          <div class="pc-control-item" data-pc="1">
             <input type="checkbox" checked id="pc-1"><label for="pc-1">Dr. Chen (PCP) can see my care circle details</label>
+            <span class="pc-item-status">Visible</span>
             <button class="pc-revoke-btn" onclick="showToast('Revoked access for Dr. Chen. Maria has been notified.')">Revoke</button>
           </div>
-          <div class="pc-control-item">
+          <div class="pc-control-item" data-pc="2">
             <input type="checkbox" checked id="pc-2"><label for="pc-2">Dr. Patel (Oncologist) can see my care circle details</label>
+            <span class="pc-item-status">Visible</span>
             <button class="pc-revoke-btn" onclick="showToast('Revoked access for Dr. Patel. Maria has been notified.')">Revoke</button>
           </div>
-          <div class="pc-control-item">
+          <div class="pc-control-item" data-pc="3">
             <input type="checkbox" checked id="pc-3"><label for="pc-3">Karen (Navigator) can see my active tasks &amp; gaps</label>
+            <span class="pc-item-status">Visible</span>
             <button class="pc-revoke-btn" onclick="showToast('Revoked access for Karen.')">Revoke</button>
           </div>
-          <div class="pc-control-item">
+          <div class="pc-control-item pc-off" data-pc="4">
             <input type="checkbox" id="pc-4"><label for="pc-4">Helen (family/caregiver) can see my care plan details</label>
+            <span class="pc-item-status">Hidden</span>
             <button class="pc-revoke-btn" onclick="showToast('Access updated for Helen.')">Limit</button>
           </div>
           <div class="pc-control-item">
@@ -6587,7 +6586,46 @@ document.addEventListener('click', function(e) {
       </div>
     </div>
   `;
+};
+
+document.addEventListener('click', function(e) {
+  const btn = e.target.closest('[data-circle-tab="patient-control"]');
+  if (!btn) return;
+  const panel = document.getElementById('circleFeaturePanel');
+  const selectedRow = document.querySelector('.circle-patient-row.selected');
+  const pid = selectedRow?.dataset.pid || 'jarras';
+  panel.innerHTML = buildPatientCtrl(pid);
 }, true);
+
+/* State-changing "who can see my info" controls */
+(function(){
+  if (!document.getElementById('pcStateStyle')) {
+    const s = document.createElement('style'); s.id = 'pcStateStyle';
+    s.textContent = `.pc-item-status{font-size:.6rem;font-weight:700;padding:.12rem .4rem;border-radius:99px;background:#dbeafe;color:#1d4ed8;white-space:nowrap}
+.pc-control-item.pc-off{opacity:.5;background:#f1f5f9}
+.pc-control-item.pc-off .pc-item-status{background:#e2e8f0;color:#64748b}`;
+    document.head.appendChild(s);
+  }
+  document.addEventListener('change', function(e){
+    const item = e.target.closest('.pc-control-item');
+    if (!item || !item.dataset.pc) return;
+    const st = item.querySelector('.pc-item-status');
+    if (e.target.checked){ item.classList.remove('pc-off'); if (st) st.textContent = 'Visible'; }
+    else { item.classList.add('pc-off'); if (st) st.textContent = 'Hidden'; showToast('Visibility updated — logged per PHIPA.'); }
+  });
+  document.addEventListener('click', function(e){
+    const btn = e.target.closest('.pc-revoke-btn');
+    if (!btn) return;
+    const item = btn.closest('.pc-control-item');
+    if (!item || !item.dataset.pc) return;
+    const chk = item.querySelector('input[type=checkbox]');
+    const st = item.querySelector('.pc-item-status');
+    const limit = btn.textContent.trim() === 'Limit';
+    if (chk) chk.checked = false;
+    item.classList.add('pc-off');
+    if (st) st.textContent = limit ? 'Limited' : 'Revoked';
+  });
+})();
 
 
 /* ========== VERSION BANNER (removed — user asked no popup) ========== */
@@ -6890,7 +6928,7 @@ document.addEventListener('DOMContentLoaded', function() {
   setTimeout(() => {
     // Find the Patient Control panel and add phone mockup
     const pcTab = document.querySelector('[data-circle-tab="patient-control"]');
-    if (pcTab) {
+    if (pcTab && window.__CC_KEEP_PHONE) {
       // Intercept the click to add phone mockup to the rendered content
       const observer = new MutationObserver((mutations) => {
         for (const m of mutations) {
