@@ -7691,7 +7691,7 @@ function generateQRGrid(seed, size = 7) {
       if (status) { status.textContent = '● Live recording…'; status.className = 'voice-rec-status recording'; }
       if (recBtn) recBtn.classList.add('recording');
       var vt0 = panel && panel.querySelector('.voice-transcript');
-      if (vt0) vt0.innerHTML = '<p style="color:var(--red);font-weight:700">\u25cf Recording \u2014 say who is involved (providers, family, services)\u2026</p>';
+      if (vt0) vt0.innerHTML = '<p class="cc-rec-placeholder" style="color:var(--red);font-weight:700">\u25cf Recording \u2014 just talk through who\u2019s involved (providers, family, services)\u2026</p>';
       showToast('🎙 Live mic on — speak; it fills the dialogue box below, then run Extract (AI).');
     } else {
       btn.innerHTML = '<span class="rec-label">🎙 </span>Start Recording';
@@ -8439,37 +8439,35 @@ if (location.search.includes('test=1')) {
       live.style.cssText = 'display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-left:3px solid var(--red);border-radius:8px;padding:.5rem .6rem;font-size:.82rem;margin-bottom:.5rem';
       live.innerHTML =
         '<span style="color:var(--red);font-weight:700;font-size:.68rem">\u25cf LIVE</span>'
-        + '<label style="font-size:.72rem;color:var(--muted);font-weight:600">Speaking as</label>'
-        + '<select class="cc-speak-as" style="font-size:.72rem;padding:.15rem .35rem;border:1px solid var(--line);border-radius:6px;background:#fff">'
-        + '<option value="cm">CM (Maria)</option><option value="patient">Patient</option><option value="provider">Provider / family</option><option value="other">Other</option></select>'
-        + '<span class="cc-live-text" style="margin-left:auto;color:var(--muted);font-size:.74rem"></span>';
+        + '<span style="font-size:.72rem;color:var(--muted)">just talk through it \u2014 it transcribes as one conversation, no labelling needed</span>'
+        + '<span class="cc-live-text" style="margin-left:auto;color:var(--brand);font-size:.74rem"></span>';
       panel.insertBefore(live, panel.querySelector('.voice-transcript'));
     }
-    var SPEAK = { cm: ['Maria (CM)', 'var(--brand-2)'], patient: ['Patient', 'var(--red)'], provider: ['Provider / family', 'var(--purple)'], other: ['Dictation', 'var(--muted)'] };
-    function appendLine(text) {
-      var vt = panel.querySelector('.voice-transcript'); if (!vt || !text) return;
-      var sel = live.querySelector('.cc-speak-as'); var who = sel ? sel.value : 'other';
-      var m = SPEAK[who] || SPEAK.other;
-      var p = document.createElement('p');
-      p.innerHTML = '<span class="v-speaker" style="color:' + m[1] + '">' + m[0] + ':</span> ' + text.replace(/</g, '&lt;');
-      vt.appendChild(p); vt.scrollTop = vt.scrollHeight;
+    var running = '';
+    function renderRunning(interim) {
+      var vt = panel.querySelector('.voice-transcript'); if (!vt) return;
+      Array.prototype.slice.call(vt.querySelectorAll('.cc-rec-placeholder')).forEach(function (p) { p.remove(); });
+      var p = vt.querySelector('.cc-dictation');
+      if (!p) { p = document.createElement('p'); p.className = 'cc-dictation'; p.style.fontSize = '.85rem'; vt.appendChild(p); }
+      p.innerHTML = running.replace(/</g, '&lt;') + (interim ? ' <span style="color:var(--muted);font-style:italic">\u2026 ' + interim.replace(/</g, '&lt;') + '</span>' : '');
+      vt.scrollTop = vt.scrollHeight;
     }
     var rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = 'en-US';
-    var lastFinal = '';
     rec.onresult = function (e) {
       var interim = '';
-      // process ONLY new results (from e.resultIndex) so each final is appended exactly once — no duplication
+      // process ONLY new results (from e.resultIndex) -> each final added once, as one running conversation
       for (var i = e.resultIndex; i < e.results.length; i++) {
         var r = e.results[i];
-        if (r.isFinal) { var t = r[0].transcript.trim(); if (t) { appendLine(t); lastFinal = t; } }
+        if (r.isFinal) { var t = r[0].transcript.trim(); if (t) running += (running ? ' ' : '') + t; }
         else interim += r[0].transcript;
       }
-      var cap = live.querySelector('.cc-live-text'); if (cap) cap.textContent = interim.trim() ? ('\u2026 ' + interim.trim()) : (lastFinal || '');
+      renderRunning(interim.trim());
+      var cap = live.querySelector('.cc-live-text'); if (cap) cap.textContent = interim.trim() ? ('\u2026 ' + interim.trim()) : ('\u2713 ' + running.slice(-48));
     };
     rec.onstart = function () {
-      status.textContent = 'Listening\u2026 speak the conversation.'; status.style.color = 'var(--red)';
+      status.textContent = 'Listening\u2026 just talk through the conversation.'; status.style.color = 'var(--red)';
       var vt = panel.querySelector('.voice-transcript');
-      if (vt) vt.innerHTML = '<p style="color:var(--red);font-weight:700">\u25cf Recording \u2014 speak one speaker at a time; pick "Speaking as" for each, so lines are labelled by who is talking\u2026</p>';
+      if (vt) vt.innerHTML = '<p class="cc-rec-placeholder" style="color:var(--red);font-weight:700">\u25cf Recording \u2014 just talk through who\u2019s involved (providers, family, services)\u2026</p>';
     };
     rec.onend = function () { status.textContent = 'Transcript ready \u00b7 run Extract.'; status.style.color = 'var(--green)'; };
     rec.onerror = function (e) { status.textContent = 'Mic error (' + e.error + ') \u00b7 use Paste.'; status.style.color = 'var(--amber)'; };
