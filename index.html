@@ -4563,6 +4563,18 @@ let lbSelectedPatient = "john";
 let lbMode = "view"; // 'view' | 'new'
 let circleTab = "circle";
 let qrShared = {}; // per-patient Set of member names that have been QR-sent/connected
+// recompute the QR hub's connected/pending counts from the live member rows
+window.syncQRStats = function () {
+  try {
+    document.querySelectorAll('.qr-hub').forEach(function (hub) {
+      var s = hub.querySelectorAll('.qr-stat strong');
+      var c = hub.querySelectorAll('.qr-member.connected').length;
+      var p = hub.querySelectorAll('.qr-member.pending').length;
+      if (s[0]) s[0].textContent = String(c);
+      if (s[1]) s[1].textContent = String(p);
+    });
+  } catch (_) {}
+};
 const circleHandoffs = {john:[
   {title:"Home safety assessment",task:"Closed",service:"Connected",need:"In progress",note:"Home visit completed; follow up on two safety recommendations."},
   {title:"Palliative pharmacy referral",task:"In progress",service:"Waiting",need:"Unmet",note:"Referral sent; intake has not confirmed the PRN kit."},
@@ -7232,28 +7244,15 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 
-/* QR Share button - event delegation: mark connected, log PHIPA, re-render hub (real next step) */
+/* QR Share button - persist the connected state + PHIPA log. (The visible in-place flip, stat update and toast are handled by the EASE-OF-USE .qrm-share handler below.) */
 document.addEventListener('click', function(e) {
   const shareBtn = e.target.closest('.qrm-share');
-  if (shareBtn) {
-    const name = shareBtn.getAttribute('data-share') || 'provider';
-    const pid = (typeof selectedPatient === 'function' && selectedPatient()) ? selectedPatient().id : 'john';
-    const pName = (typeof selectedPatient === 'function' && selectedPatient()) ? selectedPatient().name : 'patient';
-    (qrShared[pid] = qrShared[pid] || new Set()).add(name);
-    try { if (typeof auditLog !== 'undefined' && auditLog) auditLog.unshift(['Now', 'QR sent to ' + name + ' · connected to ' + pName + "'s care circle · PHIPA logged.", 'access']); } catch (_) {}
-    try {
-      if (typeof renderQrHub === 'function') {
-        const panel = document.getElementById('circleFeaturePanel');
-        if (panel) {
-          const old = document.getElementById('qrHubInjection');
-          if (old) old.remove();
-          const d = document.createElement('div'); d.id = 'qrHubInjection'; d.innerHTML = renderQrHub(pid);
-          panel.insertBefore(d, panel.firstChild);
-        }
-      }
-    } catch (_) {}
-    showToast('QR sent to ' + name + ' · now connected · PHIPA access log updated.');
-  }
+  if (!shareBtn) return;
+  const name = shareBtn.getAttribute('data-share') || 'provider';
+  const pid = (typeof selectedPatient === 'function' && selectedPatient()) ? selectedPatient().id : 'john';
+  const pName = (typeof selectedPatient === 'function' && selectedPatient()) ? selectedPatient().name : 'patient';
+  (qrShared[pid] = qrShared[pid] || new Set()).add(name);
+  try { if (typeof auditLog !== 'undefined' && auditLog) auditLog.unshift(['Now', 'QR sent to ' + name + ' \u00b7 connected to ' + pName + "'s care circle \u00b7 PHIPA logged.", 'access']); } catch (_) {}
 });
 
 
