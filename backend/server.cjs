@@ -52,8 +52,15 @@ async function health() {
     const r = await fetch(OLLAMA + '/api/tags', { signal: AbortSignal.timeout(4000) });
     const d = await r.json();
     out.models = (d.models || []).map((m) => m.name);
-    const base = MODEL.split(':')[0];
-    out.modelAvailable = out.models.some((n) => n.split(':')[0] === base || n === MODEL);
+    // Ollama resolves a tag-less name to ":latest". Match the EXACT tag so a
+    // green "modelAvailable" means this model will actually load, not merely
+    // that a sibling tag in the same family exists (e.g. llama3.1:8b while only
+    // llama3.1:latest is pulled).
+    const norm = MODEL.includes(':') ? MODEL : MODEL + ':latest';
+    out.modelAvailable = out.models.includes(norm);
+    if (!out.modelAvailable) {
+      out.hint = 'Model "' + MODEL + '" is not pulled. Run: ollama pull ' + norm + '  — or set OLLAMA_MODEL to a tag from `ollama list` (e.g. ' + out.models.join(', ') + ').';
+    }
   } catch (e) {
     out.ok = false;
     out.error = 'Ollama unreachable: ' + e.message;

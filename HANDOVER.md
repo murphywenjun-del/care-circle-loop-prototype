@@ -195,13 +195,19 @@ my home nurse comes on tuesdays and we still need a ride to appointments the esc
 ```bash
 cd .../care-circle-loop
 ollama serve                     # if not already running (once)
-OLLAMA_MODEL=llama3.1:8b bash backend/run.sh    # serves UI + AI on :8787
+ollama list                      # see which model/tags are actually pulled
+# start with a model you HAVE — either of these:
+OLLAMA_MODEL=gemma3:1b bash backend/run.sh        # smallest & fastest, best default on an 8GB box
+# or, on a bigger machine:
+OLLAMA_MODEL=llama3.1:latest bash backend/run.sh  # larger, slower; use the exact tag from `ollama list`
 ```
-Open **`http://localhost:8787`** → Care Circle & Loop → Voice Populate. The status line should read **`Local AI online · Ollama llama3.1:8b`** (green).
+Open **`http://localhost:8787`** → Care Circle & Loop → Voice Populate. The status line reads **`Local AI online · Ollama <your model>`** (green).
+
+> **Green = Ollama is reachable, not necessarily that your exact model loaded.** `/health` now checks the **exact tag** (a tag-less name resolves to `:latest`). If `OLLAMA_MODEL` is a tag you haven't pulled (e.g. `llama3.1:8b` when only `llama3.1:latest` is there), `/health` reports `modelAvailable:false` with a hint to `ollama pull` it (or switch to a tag you have). With the wrong/missing tag, extraction silently returns empty even though the light is green.
 
 **Mode C — local UI only, external Ollama:** run the backend pointing at another Ollama host (a dedicated on-site box — see §7):
 ```bash
-OLLAMA_URL=http://ai-box:11434 OLLAMA_MODEL=qwen2.5:14b node backend/server.cjs
+OLLAMA_URL=http://ai-box:11434 OLLAMA_MODEL=<a tag you pulled, e.g. qwen2.5:14b> node backend/server.cjs
 ```
 
 ---
@@ -216,28 +222,30 @@ This is how Southlake enables the AI part on a normal PC. All steps local; **no 
 - **Linux:** `curl -fsSL https://ollama.com/install.sh | sh`.
 - Confirm it's running: `ollama list` (PowerShell / Terminal) and/or `curl http://localhost:11434/api/tags`.
 
-**Step 2 — pull a model** (choose per §7; e.g. Llama 3.1 8B):
+**Step 2 — pull a model** (choose per §7):
 ```bash
-ollama pull llama3.1:8b
-ollama list            # confirm "llama3.1:8b" is present
+ollama pull gemma3:1b       # small/fast default — reliable on an 8GB machine
+# ollama pull llama3.1:8b  # or a bigger one on a larger box
+ollama list                 # note the EXACT tag Ollama installed
 ```
-> Disk/RAM needed is in the table in §7 — pick the largest model the machine can hold.
+> **Use the exact tag that shows in `ollama list`.** `ollama pull llama3.1` may install `llama3.1:latest`, not `llama3.1:8b`. Disk/RAM needed is in the §7 table — pick the largest model the machine can hold; on an 8GB box the 1B default is the safe choice.
 
 **Step 3 — start the backend + UI** (from the project folder):
 ```bash
 # Windows (PowerShell):
-$env:OLLAMA_MODEL="llama3.1:8b"; node backend\server.cjs
+$env:OLLAMA_MODEL="gemma3:1b"; node backend\server.cjs
 # macOS / Linux:
-OLLAMA_MODEL=llama3.1:8b bash backend/run.sh     # or: OLLAMA_MODEL=llama3.1:8b node backend/server.cjs
+OLLAMA_MODEL=gemma3:1b bash backend/run.sh     # or: OLLAMA_MODEL=gemma3:1b node backend/server.cjs
 ```
-It prints "starting backend on :8787". **The backend serves both the UI and the AI API on the same origin.**
+(substitute your own `OLLAMA_MODEL` for the tag you pulled in Step 2). It prints "starting backend on :8787". **The backend serves both the UI and the AI API on the same origin.**
 
 **Step 4 — verify the AI is really on**
 ```bash
 curl -s http://localhost:8787/health
-# → {"ok":true,"ollama":"http://localhost:11434","model":"llama3.1:8b","modelAvailable":true,...}
+# → {"ok":true,"ollama":"http://localhost:11434","model":"gemma3:1b","modelAvailable":true}
+#   if modelAvailable is false, a "hint" tells you which tag to `ollama pull`
 ```
-Then open **`http://localhost:8787`**, go to Care Circle → Voice Populate: the status line must read **`Local AI online · Ollama llama3.1:8b`** (green). Try **Paste transcript → ✨ Extract** and watch real structured candidates return.
+Then open **`http://localhost:8787`**, go to Care Circle → Voice Populate: the status line must read **`Local AI online · Ollama <your model>`** (green). Try **Paste transcript → ✨ Extract** and watch real structured candidates return.
 
 **If Ollama lives on a *different* box** (recommended, §7): set `OLLAMA_URL=http://<host>:11434` when starting the backend. The page is served over `http://localhost:8787`, so it can reach a plain-http Ollama at that URL — point `OLLAMA_URL` at the host where Ollama runs for real AI.
 
