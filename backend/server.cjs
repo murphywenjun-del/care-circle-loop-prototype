@@ -32,6 +32,12 @@ const SYSTEM_PROMPT =
   'Example: input "I saw Dr Smith and my daughter Jane" -> ' +
   '{"members":[{"name":"Dr Smith","role":"doctor","org":"","relationship":"my doctor","confidence":"high"},{"name":"Jane","role":"daughter","org":"","relationship":"family","confidence":"high"}],"gaps":[],"risks":[]}';
 
+const DIARIZE_PROMPT =
+  'This is a raw, unpunctuated transcript of a one-on-one conversation between a care manager (CM, Maria Okafor) and a patient (John Karras). ' +
+  'Split it into clearly separated speaker turns and add correct punctuation. Attribute each sentence to "CM" or "Patient" (use "Other" if unclear). ' +
+  'Do not add or remove facts. Reply only with JSON: {"turns":[{"speaker":"CM","text":"..."},{"speaker":"Patient","text":"..."}]}. ' +
+  'Example: input "hi john who do you see and who helps you at home" -> {"turns":[{"speaker":"CM","text":"Hi John, who do you see, and who helps you at home?"}]}';
+
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
@@ -107,6 +113,42 @@ async function extract(input) {
   return { ok: true, model: MODEL, source: 'ollama', raw: text, data };
 }
 
+async function diarize(input) {
+  const transcript = String((input && input.transcript) || '').trim();
+  const context = (input && input.context) || {};
+  if (!transcript) return { ok: true, model: MODEL, source: 'empty', turns: [] };
+  const userPrompt =
+    'Patient: ' + (context.patientName || 'John Karras') + '\n' +
+    'CM: ' + (context.cmName || 'Maria Okafor') + '\nRAW TRANSCRIPT:\n' + transcript + '\nReturn the JSON now.';
+  const r = await fetch(OLLAMA + '/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: MODEL,
+      stream: false,
+      format: 'json',
+      messages: [
+        { role: 'system', content: DIARIZE_PROMPT },
+        { role: 'user', content: userPrompt }
+      ],
+      options: { temperature: 0.1, num_predict: 900 }
+    }),
+    signal: AbortSignal.timeout(150000)
+  });
+  const d = await r.json();
+  let text = (d && d.message && d.message.content) || '';
+  let obj = parseJSON(text);
+  let turns = (obj && Array.isArray(obj.turns)) ? obj.turns : (Array.isArray(obj) ? obj : []);
+  turns = turns
+    .map((t) => ({
+      speaker: t.speaker === 'CM' || t.speaker === 'Patient' ? t.speaker : 'Other',
+      text: String(t.text || t.sentence || '').trim()
+    }))
+    .filter((t) => t.text);
+  if (!turns.length) turns = [{ speaker: 'Other', text: transcript }];
+  return { ok: true, model: MODEL, source: 'ollama', raw: text, turns };
+}
+
 const server = http.createServer(async (req, res) => {
   cors(res);
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
@@ -150,6 +192,28 @@ const server = http.createServer(async (req, res) => {
         res.end(JSON.stringify(out));
       } catch (e) {
         res.end(JSON.stringify({ ok: false, model: MODEL, error: e.message, data: null }));
+      }
+    });
+    return;
+  }
+
+  if (u.pathname === '/diarize' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', async () => {
+      let input = {};
+      try { input = JSON.parse(body || '{}'); } catch (_) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ ok: false, error: 'body must be JSON' }));
+        return;
+      }
+      res.setHeader('Content-Type', 'application/json');
+      try {
+        const out = await diarize(input);
+        res.end(JSON.stringify(out));
+      } catch (e) {
+        res.end(JSON.stringify({ ok: false, model: MODEL, error: e.message, turns: [] }));
       }
     });
     return;
