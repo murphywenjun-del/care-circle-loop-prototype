@@ -128,7 +128,6 @@ async function diarize(input) {
     body: JSON.stringify({
       model: MODEL,
       stream: false,
-      format: 'json',
       messages: [
         { role: 'system', content: DIARIZE_PROMPT },
         { role: 'user', content: userPrompt }
