@@ -34,9 +34,11 @@ const SYSTEM_PROMPT =
 
 const DIARIZE_PROMPT =
   'This is a raw, unpunctuated transcript of a one-on-one conversation between a care manager (CM, Maria Okafor) and a patient (John Karras). ' +
-  'Split it into clearly separated speaker turns and add correct punctuation. Attribute each sentence to "CM" or "Patient" (use "Other" if unclear). ' +
-  'Do not add or remove facts. Reply only with JSON: {"turns":[{"speaker":"CM","text":"..."},{"speaker":"Patient","text":"..."}]}. ' +
-  'Example: input "hi john who do you see and who helps you at home" -> {"turns":[{"speaker":"CM","text":"Hi John, who do you see, and who helps you at home?"}]}';
+  'Split it into clearly separated speaker turns — one turn per speaker-change, so expect SEVERAL short turns that alternate between CM and Patient. ' +
+  'Add correct punctuation. Attribute each turn to "CM" (the care manager asking/checking) or "Patient" (John answering); use "Other" only for a genuine third party. ' +
+  'Do not add or remove facts; keep every sentence exactly once. Reply only with JSON: {"turns":[{"speaker":"CM","text":"..."},{"speaker":"Patient","text":"..."}]}. ' +
+  'Example: input "hi john who do you see and who helps you at home i see dr patel for my chemo and my daughter helps with my meds" -> ' +
+  '{"turns":[{"speaker":"CM","text":"Hi John, who do you see, and who helps you at home?"},{"speaker":"Patient","text":"I see Dr. Patel for my chemo, and my daughter helps with my meds."}]}';
 
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -131,7 +133,7 @@ async function diarize(input) {
         { role: 'system', content: DIARIZE_PROMPT },
         { role: 'user', content: userPrompt }
       ],
-      options: { temperature: 0.1, num_predict: 900 }
+      options: { temperature: 0.1, num_predict: 480 }
     }),
     signal: AbortSignal.timeout(150000)
   });
