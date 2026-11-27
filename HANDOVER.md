@@ -199,8 +199,8 @@ In `http://localhost:8787`: Care Circle → Voice Populate → status **green "L
 
 ## 11. Contacts & next steps
 
-- **Prototype owners:** Ivy Team — *[insert names / emails]*
-- **Primary contact:** *[insert]*
+- **Prototype owners:** Team 27
+- **Primary contact:** Team 27 *(add a named owner + email for Southlake's records)*
 - **Suggested next steps for Southlake:**
   1. Provision the on-site AI box (§7) with **`llama3.1:8b`** (min) or **`qwen2.5:14b`** (better).
   2. Re-run the verification checklist (§10) on that box.
