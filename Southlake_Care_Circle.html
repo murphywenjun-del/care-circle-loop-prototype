@@ -4644,6 +4644,15 @@ function renderCareCircle(){
   consent:function(){ return (typeof renderConsentPanel === "function") ? renderConsentPanel(p.id) : "<div class=\"card\"><h3>✓ Consent &amp; Access</h3><p class=\"muted\">Patient controls who sees their circle.</p></div>";},
   "patient-control":function(){ return (typeof buildPatientCtrl === "function") ? buildPatientCtrl(p.id) : "<div class=\"card\"><h3>📱 Patient Control</h3><p class=\"muted\">Patient decides who can see their care circle.</p></div>";},clinical:function(){ return (typeof renderClinicalPanel === "function") ? renderClinicalPanel(p.id) : "<div class=\"card\"><h3>🩺 Clinical Assessment</h3><p class=\"muted\">Family-reported change → CM in-scope assessment → hospital partner coordination.</p></div>";}};
   $("#circleFeaturePanel").innerHTML=renderers[circleTab]();
+  // Care Circle overview always shows the patient QR connection hub (re-injected here so panel re-renders don't wipe it)
+  if (circleTab==='circle' && typeof renderQrHub==='function') {
+    const panel=document.getElementById('circleFeaturePanel');
+    const old=document.getElementById('qrHubInjection'); if(old) old.remove();
+    const qrDiv=document.createElement('div');
+    qrDiv.id='qrHubInjection';
+    qrDiv.innerHTML=renderQrHub(p.id);
+    panel.insertBefore(qrDiv, panel.firstChild);
+  }
 }
 function circleCard(title,content,extra=""){return `<article class="circle-card"><div class="card-title"><h3>${title}</h3>${extra}</div>${content}</article>`;}
 function renderCircleOverview(){
