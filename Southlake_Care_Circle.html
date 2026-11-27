@@ -7690,7 +7690,9 @@ function generateQRGrid(seed, size = 7) {
       btn.innerHTML = '⏸ Stop Recording';
       if (status) { status.textContent = '● Live recording…'; status.className = 'voice-rec-status recording'; }
       if (recBtn) recBtn.classList.add('recording');
-      showToast('🎙 Live mic on — speak the conversation; it fills the transcript below, then run Extract (AI).');
+      var vt0 = panel && panel.querySelector('.voice-transcript');
+      if (vt0) vt0.innerHTML = '<p style="color:var(--red);font-weight:700">\u25cf Recording \u2014 say who is involved (providers, family, services)\u2026</p>';
+      showToast('🎙 Live mic on — speak; it fills the dialogue box below, then run Extract (AI).');
     } else {
       btn.innerHTML = '<span class="rec-label">🎙 </span>Start Recording';
       if (status) { status.textContent = 'Ready'; status.className = 'voice-rec-status idle'; }
@@ -8449,7 +8451,11 @@ if (location.search.includes('test=1')) {
         if (vt) { var p = document.createElement('p'); p.innerHTML = '<span class="v-speaker" style="color:var(--red)">\ud83d\udc41 Live dictation:</span> ' + finals.trim().replace(/</g, '&lt;'); vt.appendChild(p); vt.scrollTop = vt.scrollHeight; }
       }
     };
-    rec.onstart = function () { status.textContent = 'Listening… speak the conversation.'; status.style.color = 'var(--red)'; };
+    rec.onstart = function () {
+      status.textContent = 'Listening\u2026 speak the conversation.'; status.style.color = 'var(--red)';
+      var vt = panel.querySelector('.voice-transcript');
+      if (vt) vt.innerHTML = '<p style="color:var(--red);font-weight:700">\u25cf Recording \u2014 say who is involved (providers, family, services)\u2026</p>';
+    };
     rec.onend = function () { status.textContent = 'Transcript ready · run Extract.'; status.style.color = 'var(--green)'; };
     rec.onerror = function (e) { status.textContent = 'Mic error (' + e.error + ') · use Paste.'; status.style.color = 'var(--amber)'; };
     startLiveMic._rec = rec; rec.start();
@@ -8497,6 +8503,12 @@ if (location.search.includes('test=1')) {
     panel.insertBefore(pb, panel.querySelector('.voice-transcript'));
     tb.querySelector('.cc-paste').onclick = function () { pb.scrollIntoView({ block: 'center' }); pb.querySelector('textarea').focus(); };
     tb.querySelector('.cc-extract').onclick = function () { runExtract(panel); };
+    // mirror pasted text into the dialogue box so it visibly "appears in here" (and feeds extraction)
+    pb.querySelector('.cc-paste-box').addEventListener('change', function () {
+      var v = this.value.trim(); var vt = panel.querySelector('.voice-transcript'); if (!vt || !v) return;
+      vt.innerHTML = v.split(/\n+/).filter(Boolean).map(function (l) { return '<p>' + l.replace(/</g, '&lt;') + '</p>'; }).join('');
+      vt.scrollTop = 0;
+    });
     // status: reflect AI availability + persisted extraction
     var saved = lsGet('ai');
     if (saved && saved.members && saved.members.length) {
