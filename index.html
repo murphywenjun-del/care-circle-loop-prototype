@@ -8421,13 +8421,15 @@ if (location.search.includes('test=1')) {
     var n = 0;
     (res.members || []).forEach(function (m) {
       var un = m.confidence !== 'high'; n++;
+      var sub = [m.desc, m.relationship].filter(Boolean).join(' · ');
       html += '<div class="voice-extract-item ' + (un ? 'uncertain' : '') + '" data-ai="1">'
         + '<div class="ve-field">' + esc(m.role || 'member') + (m.org ? ' <span style="color:var(--muted);font-weight:400">· ' + esc(m.org) + '</span>' : '') + '</div>'
-        + '<div class="ve-value" contenteditable="true" style="outline:none;border-bottom:1px dashed var(--line);min-height:1.2rem;cursor:text" data-note-edit="true">' + esc(m.name) + '</div>'
-        + (m.relationship ? '<div style="font-size:.68rem;color:var(--muted);margin-top:.15rem">' + esc(m.relationship) + '</div>' : '')
+        + '<div class="ve-value" contenteditable="true" style="outline:none;border-bottom:1px dashed var(--line);min-height:1.2rem;cursor:text;font-weight:700" data-note-edit="true">' + esc(m.name) + '</div>'
+        + (sub ? '<div style="font-size:.72rem;color:var(--muted);margin-top:.2rem;line-height:1.4">' + esc(sub) + '</div>' : '')
         + (un ? '<span class="ve-flag">⚠ confirm</span>' : '') + '</div>';
     });
-    (res.gaps || []).forEach(function (g) { n++; html += '<div class="voice-extract-item" data-ai="1"><div class="ve-field">Care gap</div><div class="ve-value" contenteditable="true" style="outline:none;border-bottom:1px dashed var(--line);min-height:1.2rem;cursor:text" data-note-edit="true">' + esc(g) + '</div></div>'; });
+    if ((res.gaps || []).length) html += '<div style="grid-column:1/-1;font-size:.68rem;color:var(--muted);font-weight:700;letter-spacing:.04em;margin-top:.3rem">CARE GAPS / FOLLOW-UPS</div>';
+    (res.gaps || []).forEach(function (g) { n++; html += '<div class="voice-extract-item" data-ai="1"><div class="ve-field">Gap</div><div class="ve-value" contenteditable="true" style="outline:none;border-bottom:1px dashed var(--line);min-height:1.2rem;cursor:text" data-note-edit="true">' + esc(g) + '</div></div>'; });
     (res.risks || []).forEach(function (rk) { n++; html += '<div class="voice-extract-item uncertain" data-ai="1"><div class="ve-field">Risk signal</div><div class="ve-value" contenteditable="true" style="outline:none;border-bottom:1px dashed var(--line);min-height:1.2rem;cursor:text" data-note-edit="true">' + esc(rk) + '</div></div>'; });
     if (!n) html += '<div class="voice-extract-item"><div class="ve-value" style="color:var(--muted)">No candidates found — nothing to add.</div></div>';
     box.innerHTML = html;
