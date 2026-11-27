@@ -147,8 +147,9 @@ async function diarize(input) {
       text: String(t.text || t.sentence || '').trim()
     }))
     .filter((t) => t.text);
-  if (!turns.length) turns = [{ speaker: 'Other', text: transcript }];
-  return { ok: true, model: MODEL, source: 'ollama', raw: text, turns };
+  var fellBack = !turns.length;
+  if (fellBack) turns = [{ speaker: 'Other', text: transcript }];
+  return { ok: true, model: MODEL, source: fellBack ? 'fallback' : 'ollama', raw: text, turns };
 }
 
 const server = http.createServer(async (req, res) => {
