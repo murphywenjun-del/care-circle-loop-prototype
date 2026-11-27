@@ -8310,5 +8310,220 @@ if (location.search.includes('test=1')) {
     }, 1000);
   }, 3000);
 }</script>
+
+<script>
+/* =====================================================================
+   LIVE AI LAYER — real Ollama extraction + Web Speech mic + persistence
+   ---------------------------------------------------------------------
+   - "✨ Extract care circle (AI)" posts the transcript to the local
+     backend (backend/server.cjs -> Ollama gemma3:1b). If the backend or
+     Ollama is offline, it falls back to a built-in rule-based extractor
+     so the flow always works.
+   - "🎙 Live mic" uses the browser Web Speech API to transcribe for real.
+   - AI extractions + Patient Control toggles persist to localStorage
+     (per patient) and rehydrate on re-render.
+   - A live "care complexity" index is computed from the extracted state.
+   ===================================================================== */
+(function () {
+  'use strict';
+  window.__ccAI = { ready: true };
+  var AI_BACKEND = (window.__CC_AI_BACKEND) || 'http://localhost:8787';
+  var AI_MODEL = 'gemma3:1b';
+  var ai = { online: false };
+
+  function pid(){ var s = document.querySelector('.circle-patient-row.selected'); return (s && s.dataset && s.dataset.pid) || 'jarras'; }
+  function pname(){ var p = (window.patients || []).find(function (x) { return x.id === pid(); }); return p ? p.name : ''; }
+  function lsGet(k) { try { return JSON.parse(localStorage.getItem('cc:' + pid() + ':' + k) || 'null'); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem('cc:' + pid() + ':' + k, JSON.stringify(v)); } catch (e) {} }
+  function esc(s) { return (s == null ? '' : String(s)).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function toast(msg) { if (window.showToast) window.showToast(msg); else if (window.toast) window.toast(msg); }
+
+  async function ccPing() {
+    try {
+      var r = await fetch(AI_BACKEND + '/health', { signal: AbortSignal.timeout(3000) });
+      var d = await r.json();
+      ai.online = !!(d && d.ok && d.modelAvailable);
+      ai.model = (d && d.model) || AI_MODEL;
+    } catch (e) { ai.online = false; }
+    return ai.online;
+  }
+
+  // rule-based fallback extractor
+  function ccHeuristic(text) {
+    text = (text || '').replace(/\s+/g, ' ');
+    var members = [];
+    (text.match(/\bDr\.?\s+[A-Z][a-z]+/g) || []).forEach(function (n) {
+      var nm = n.replace(/^Dr\.?\s*/, '');
+      if (!members.some(function (m) { return m.name === nm; })) members.push({ name: nm, role: 'doctor', org: '', relationship: 'provider', confidence: 'high' });
+    });
+    function add(name, role, org, rel, conf) { if (!members.some(function (m) { return m.name === name; })) members.push({ name: name, role: role, org: org || '', relationship: rel, confidence: conf || 'medium' }); }
+    if (/\b(oncologist|cancer|tumor)\b/i.test(text)) add('Oncologist', 'oncologist', 'Specialist team', 'specialty follow-up', 'high');
+    if (/\b(nurse|PSW|home care|home visits?)\b/i.test(text)) add('Community nurse', 'nurse', 'Ontario Health at Home', 'home visits', 'medium');
+    if (/\b(social worker|caseworker)\b/i.test(text)) add('Social worker', 'social worker', '', 'paperwork / supports', 'medium');
+    if (/\bpharmacist|\bpharmacy\b/i.test(text)) add('Pharmacist', 'pharmacist', 'Community pharmacy', 'medication review', 'medium');
+    if (/\b(daughter|son|wife|husband|spouse|caregiver|family)\b/i.test(text)) add('Daughter (Helen)', 'daughter', '', 'family / medication support', 'medium');
+    if (/\bhospice|palliative\b/i.test(text)) add('Hospice team', 'hospice', 'Hospice', 'palliative care', 'medium');
+    var gaps = [], risks = [];
+    if (/\b(need|needs|help)\b.*\b(ride|transport|appointment)\b/i.test(text)) gaps.push('Transportation to appointment');
+    if (/\bpaperwork|documents|forms\b/i.test(text)) gaps.push('Document / paperwork support');
+    if (/\b(anxious|anxiety|anxious|scared|worry)\b/i.test(text)) risks.push('Anxiety reported');
+    if (/\bfall|slip|unsteady\b/i.test(text)) risks.push('Fall risk mentioned');
+    if (/\b(tired|exhausted|weak|decline)\b/i.test(text)) risks.push('Fatigue / possible decline');
+    return { source: 'rules', model: null, members: members, gaps: gaps, risks: risks };
+  }
+
+  async function ccExtract(text) {
+    var out = null;
+    if (ai.online) {
+      try {
+        var r = await fetch(AI_BACKEND + '/extract', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript: text, context: { patientName: pname() } }) });
+        var d = await r.json();
+        if (d && d.ok && d.data && Array.isArray(d.data.members)) out = { source: 'ollama', model: (ai.model || AI_MODEL), members: d.data.members, gaps: d.data.gaps || [], risks: d.data.risks || [] };
+      } catch (e) { out = null; }
+    }
+    if (!out) { out = ccHeuristic(text); out.fallbackReason = ai.online ? 'AI returned nothing' : 'AI offline'; }
+    return out;
+  }
+
+  // ---- render AI results into the existing .voice-extracts box ----
+  function renderExtracts(panel, res) {
+    var box = panel.querySelector('.voice-extracts');
+    if (!box) return;
+    var srcNote = res.source === 'ollama' ? ('Local AI · Ollama ' + (res.model || AI_MODEL)) : ('Built-in rules' + (res.fallbackReason ? ' · ' + res.fallbackReason : ''));
+    var html = '<div class="cc-extract-src" style="grid-column:1/-1;font-size:.72rem;color:var(--muted);padding-bottom:.2rem">✨ ' + srcNote + ' · CM confirms / edits each item before it joins the circle</div>';
+    var n = 0;
+    (res.members || []).forEach(function (m) {
+      var un = m.confidence !== 'high'; n++;
+      html += '<div class="voice-extract-item ' + (un ? 'uncertain' : '') + '" data-ai="1">'
+        + '<div class="ve-field">' + esc(m.role || 'member') + (m.org ? ' <span style="color:var(--muted);font-weight:400">· ' + esc(m.org) + '</span>' : '') + '</div>'
+        + '<div class="ve-value" contenteditable="true" style="outline:none;border-bottom:1px dashed var(--line);min-height:1.2rem;cursor:text" data-note-edit="true">' + esc(m.name) + '</div>'
+        + (m.relationship ? '<div style="font-size:.68rem;color:var(--muted);margin-top:.15rem">' + esc(m.relationship) + '</div>' : '')
+        + (un ? '<span class="ve-flag">⚠ confirm</span>' : '') + '</div>';
+    });
+    (res.gaps || []).forEach(function (g) { n++; html += '<div class="voice-extract-item" data-ai="1"><div class="ve-field">Care gap</div><div class="ve-value" contenteditable="true" style="outline:none;border-bottom:1px dashed var(--line);min-height:1.2rem;cursor:text" data-note-edit="true">' + esc(g) + '</div></div>'; });
+    (res.risks || []).forEach(function (rk) { n++; html += '<div class="voice-extract-item uncertain" data-ai="1"><div class="ve-field">Risk signal</div><div class="ve-value" contenteditable="true" style="outline:none;border-bottom:1px dashed var(--line);min-height:1.2rem;cursor:text" data-note-edit="true">' + esc(rk) + '</div></div>'; });
+    if (!n) html += '<div class="voice-extract-item"><div class="ve-value" style="color:var(--muted)">No candidates found — nothing to add.</div></div>';
+    box.innerHTML = html;
+  }
+
+  function currentTranscript(panel) {
+    var parts = [];
+    var live = panel.querySelector('.cc-live-text'); if (live && live.textContent.trim()) parts.push(live.textContent.trim());
+    var ta = panel.querySelector('.cc-paste-box'); if (ta && ta.value.trim()) parts.push(ta.value.trim());
+    var vt = panel.querySelector('.voice-transcript'); if (vt) vt.querySelectorAll('p').forEach(function (p) { var t = p.textContent.trim(); if (t) parts.push(t); });
+    return parts.join('\n');
+  }
+
+  function startLiveMic(panel) {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    var status = panel.querySelector('.cc-ai-status');
+    if (!SR) { status.textContent = 'Live mic not available in this browser — use Paste transcript.'; status.style.color = 'var(--amber)'; return; }
+    if (startLiveMic._rec) { try { startLiveMic._rec.stop(); } catch (e) {} startLiveMic._rec = null; status.textContent = 'Stopped · transcript kept.'; status.style.color = 'var(--muted)'; return; }
+    var live = panel.querySelector('.cc-live');
+    if (!live) {
+      live = document.createElement('div'); live.className = 'cc-live';
+      live.style.cssText = 'background:#fff;border:1px solid var(--line);border-left:3px solid var(--red);border-radius:8px;padding:.5rem .6rem;font-size:.82rem;margin-bottom:.5rem;min-height:1.4rem';
+      live.innerHTML = '<span style="color:var(--red);font-weight:700;font-size:.68rem">● LIVE</span> <span class="cc-live-text" style="margin-left:.3rem"></span>';
+      panel.insertBefore(live, panel.querySelector('.voice-transcript'));
+    }
+    var rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = 'en-US';
+    var buf = '';
+    rec.onresult = function (e) { buf = ''; for (var i = 0; i < e.results.length; i++) buf += e.results[i][0].transcript; live.querySelector('.cc-live-text').textContent = buf; var ta = panel.querySelector('.cc-paste-box'); if (ta) ta.value = buf; };
+    rec.onstart = function () { status.textContent = 'Listening… speak the conversation.'; status.style.color = 'var(--red)'; };
+    rec.onend = function () { status.textContent = 'Transcript ready · run Extract.'; status.style.color = 'var(--green)'; };
+    rec.onerror = function (e) { status.textContent = 'Mic error (' + e.error + ') · use Paste.'; status.style.color = 'var(--amber)'; };
+    startLiveMic._rec = rec; rec.start();
+  }
+
+  async function runExtract(panel) {
+    var status = panel.querySelector('.cc-ai-status');
+    var text = currentTranscript(panel);
+    if (!text.trim()) { status.textContent = 'No transcript yet — speak (Live mic) or paste a conversation first.'; status.style.color = 'var(--amber)'; return; }
+    status.textContent = ai.online ? ('AI extracting · local Ollama ' + (ai.model || AI_MODEL) + ' (5–15s)…') : 'AI offline · using built-in rules…';
+    status.style.color = 'var(--brand-2)';
+    var res = await ccExtract(text);
+    renderExtracts(panel, res);
+    lsSet('ai', { members: res.members || [], gaps: res.gaps || [], risks: res.risks || [], source: res.source, at: new Date().toISOString() });
+    var c = complexity(res);
+    status.textContent = (res.source === 'ollama' ? '✓ ' + (res.members || []).length + ' candidates · local Ollama ' + (res.model || AI_MODEL) : '✓ ' + (res.members || []).length + ' candidates · built-in rules') + ' · complexity ' + c.band + ' (' + c.score + ')';
+    status.style.color = res.source === 'ollama' ? 'var(--green)' : 'var(--amber)';
+    toast('AI extraction: ' + (res.members || []).length + ' candidates from ' + (res.source === 'ollama' ? (res.model || AI_MODEL) : 'built-in rules'));
+  }
+
+  function complexity(res) {
+    var members = (res.members || []).length, gaps = (res.gaps || []).length, risks = (res.risks || []).length;
+    var score = members * 10 + gaps * 15 + risks * 20;
+    return { score: score, band: score < 30 ? 'Low' : (score < 70 ? 'Moderate' : 'High'), members: members, gaps: gaps, risks: risks };
+  }
+
+  // inject the AI toolbar into the voice panel each time it renders
+  function enhanceVoice(root) {
+    var panel = (root && root.querySelector) ? root.querySelector('.voice-mode') : document.querySelector('.voice-mode');
+    if (!panel || panel.querySelector('.cc-ai-toolbar')) return;
+    var tb = document.createElement('div');
+    tb.className = 'cc-ai-toolbar';
+    tb.style.cssText = 'display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin-bottom:.6rem;padding:.5rem .6rem;background:var(--soft);border:1px solid var(--line);border-radius:8px';
+    tb.innerHTML =
+      '<button class="cc-live-mic" style="background:var(--red);color:#fff;border:none;border-radius:6px;padding:.35rem .6rem;font-size:.74rem;font-weight:600;cursor:pointer">🎙 Live mic</button>'
+      + '<button class="cc-paste" style="background:#fff;color:var(--brand-2);border:1px solid var(--line);border-radius:6px;padding:.35rem .6rem;font-size:.74rem;font-weight:600;cursor:pointer">📋 Paste transcript</button>'
+      + '<button class="cc-extract" style="background:var(--brand);color:#fff;border:none;border-radius:6px;padding:.35rem .7rem;font-size:.76rem;font-weight:700;cursor:pointer">✨ Extract care circle (AI)</button>'
+      + '<span class="cc-ai-status" style="font-size:.7rem;color:var(--muted);margin-left:auto">Checking local AI…</span>';
+    panel.insertBefore(tb, panel.querySelector('.voice-transcript'));
+    var pb = document.createElement('div');
+    pb.style.cssText = 'margin-bottom:.6rem';
+    pb.innerHTML = '<label style="font-size:.7rem;color:var(--muted);font-weight:600">Pasted / dictated conversation (fed to AI extraction):</label>'
+      + '<textarea class="cc-paste-box" placeholder="Paste the CM–patient conversation, or run Live mic to fill this…" style="width:100%;min-height:56px;margin-top:.25rem;font-size:.8rem;padding:.4rem;border:1px solid var(--line);border-radius:8px;box-sizing:border-box"></textarea>';
+    panel.insertBefore(pb, panel.querySelector('.voice-transcript'));
+    tb.querySelector('.cc-live-mic').onclick = function () { startLiveMic(panel); };
+    tb.querySelector('.cc-paste').onclick = function () { pb.scrollIntoView({ block: 'center' }); pb.querySelector('textarea').focus(); };
+    tb.querySelector('.cc-extract').onclick = function () { runExtract(panel); };
+    // status: reflect AI availability + persisted extraction
+    var saved = lsGet('ai');
+    if (saved && saved.members && saved.members.length) {
+      renderExtracts(panel, { source: saved.source, model: saved.model, members: saved.members, gaps: saved.gaps, risks: saved.risks, fallbackReason: 'restored' });
+    }
+    setTimeout(function () {
+      var status = panel.querySelector('.cc-ai-status');
+      if (status) { status.textContent = ai.online ? 'Local AI online · Ollama ' + (ai.model || AI_MODEL) : 'Local AI offline · built-in rules in use'; status.style.color = ai.online ? 'var(--green)' : 'var(--amber)'; }
+    }, 2500);
+  }
+
+  // Patient Control persistence
+  function pcOff(s) { return s.off === true || s.checked === false || ['Hidden', 'Revoked', 'Limited'].indexOf(s.status) > -1; }
+  function persistPC() {
+    var items = Array.prototype.slice.call(document.querySelectorAll('.pc-control-item[data-pc]'));
+    if (!items.length) return;
+    var state = items.map(function (it) { var c = it.querySelector('input'); var st = it.querySelector('.pc-item-status'); return { pc: it.dataset.pc, off: it.classList.contains('pc-off'), checked: c ? c.checked : null, status: st ? st.textContent : null }; });
+    lsSet('pc', state);
+  }
+  function hydratePC() {
+    var state = lsGet('pc'); if (!state) return;
+    state.forEach(function (s) {
+      var it = document.querySelector('.pc-control-item[data-pc="' + s.pc + '"]'); if (!it) return;
+      if (pcOff(s)) it.classList.add('pc-off'); else it.classList.remove('pc-off');
+      var chk = it.querySelector('input'); if (chk && typeof s.checked === 'boolean') chk.checked = s.checked;
+      var st = it.querySelector('.pc-item-status'); if (st && s.status) st.textContent = s.status;
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    ccPing();
+    var mo = new MutationObserver(function () { enhanceVoice(document); });
+    mo.observe(document.body, { childList: true, subtree: true });
+    var mo2 = new MutationObserver(function () { var v = document.querySelector('.patient-ctrl-view'); if (v && !v.dataset.ccPc) { v.dataset.ccPc = '1'; hydratePC(); } });
+    mo2.observe(document.body, { childList: true, subtree: true });
+    // explicit trigger when the Voice tab is opened (covers the "already in DOM" case the observer misses)
+    document.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('[data-circle-tab="voice"]')) [120, 400, 900].forEach(function (t) { setTimeout(function () { enhanceVoice(document); }, t); });
+      if (e.target.closest && e.target.closest('[data-circle-tab="patient-control"]')) setTimeout(function () { var v = document.querySelector('.patient-ctrl-view'); if (v && !v.dataset.ccPc) { v.dataset.ccPc = '1'; hydratePC(); } }, 120);
+    }, true);
+    document.addEventListener('change', function (e) { if (e.target.closest && e.target.closest('.pc-control-item[data-pc]')) persistPC(); }, true);
+    document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.pc-revoke-btn')) { setTimeout(persistPC, 40); } }, true);
+    // also enhance if a voice panel is already present at load, and keep trying briefly
+    setTimeout(function () { enhanceVoice(document); }, 800);
+    var polls = 0; var iv = setInterval(function () { enhanceVoice(document); if (++polls > 20) clearInterval(iv); }, 400);
+  });
+})();
+</script>
 </body>
 </html>
