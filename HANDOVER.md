@@ -35,7 +35,36 @@ This is a working web prototype of the **care-management loop** for a home-care 
 
 ## 3. The prototype — features & the demo loop
 
-### 3.1 The six features (what each view does)
+### 3.1 Left-side navigation — the 8 tabs in 3 sections
+
+The left sidebar is the app's top-level structure: **3 sections, 8 tabs**. Picking a patient in **Register** scopes every other tab to that patient.
+
+**Daily work**
+
+| Tab | What it shows |
+|---|---|
+| **Worklist** (`commandView`) | The CM's daily command view: metric tiles (**My panel**, **Today's actions** + overdue count) and an alert banner — "what do I do today?" |
+| **Register** (`registerView`) | The searchable, filterable **patient list** (name · OHIP · next action · owner · source); filter by risk or category, or search text. This is where you pick a patient. |
+| **Care plan** (`carePlanView`) | The selected patient's **8-field care plan** — a standing, versioned plan, not a live form. |
+| **Care Circle & Loop** (`careCircleView`) | **The heart of the product** — the 6 sub-tabs detailed in 3.2/3.4 (Circle + QR hub · AI Extract · Voice Populate · Patient Card · Consent & Access · Navigator/Transition/Clinical). |
+
+**Coordination**
+
+| Tab | What it shows |
+|---|---|
+| **Huddle prep** (`huddleView`) | The next team huddle (date/time, chair, supervisor, attendees) with **Export PDF agenda** and **▶ Start meeting mode**. |
+| **Loopbacks** (`loopbackView`) | Patient-grouped **loopback** items (after-hours / return-to-loop events), sorted most-recent-first with urgent flagged — where "after-hours call → callback" lives. |
+| **Capacity** (`capacityView`) | A **service-capacity / onboarding** board by category (Hospice & on-call, Community nursing, Pharmacy, …) with **stale / blocked** counts, panel reassignment, and an audit log. |
+
+**Admin**
+
+| Tab | What it shows |
+|---|---|
+| **Team & access** (`teamView`) | **Provider onboarding & access management** (PHIPA circle-of-care, ONE ID authenticated, audited reassignments): **Reassign Maria's panel** and **+ Onboard provider**. |
+
+> **Also reachable (not a sidebar tab):** the **One-page / QR card** (`onePageView`) — a printable coordination one-pager (CM + GP + SDM + latest loopback), reached via **Prepare secure share** in the Patient Card / QR hub.
+
+### 3.2 The six features (what each view does)
 
 All six live in the **Care Circle & Loop** view as sub-tabs, plus the global register. Clicking a patient in the left register loads their full card.
 
@@ -48,7 +77,7 @@ All six live in the **Care Circle & Loop** view as sub-tabs, plus the global reg
 | 5 | **Patient Card / QR** + **Consent & Access** | "Who to contact" if/then guide; **the patient controls who can see their circle** (Full / Read-only / No access per member), with **revoke** + a **PHIPA audit log**; consent banners for recording, visibility, and QR sharing. | per-member access toggles, `Revoke`, `Confirm consent & send` | Real (toggles + log) | `localStorage` per patient |
 | 6 | **Navigator / Transition / Clinical** | 3-layer handoff status (**Task / Service / Need** kept distinct), exception handling (waiting / ineligible / can't contact), and **managed / unmanaged / in-transition** workflow with goal progress — **"deactivate ≠ discharge"**. | `Advance handoff`, `Review transition`, `Record clinical note` | Real (status model) | `circleTransitions` / `circleHandoffs` |
 
-### 3.2 The demo register (5 synthetic patients)
+### 3.3 The demo register (5 synthetic patients)
 
 | Patient | Age | Conditions | Register segment | Risk | Top action | Good for showing |
 |---|---|---|---|---|---|---|
@@ -60,7 +89,7 @@ All six live in the **Care Circle & Loop** view as sub-tabs, plus the global reg
 
 > **Lead the demo with John Karras.** He has a rich, realistic 5-person circle (Maria Okafor CM · Dr. Karen Lai GP · S. Tran community nurse · Dr. M. Patel palliative · Helen Karras daughter/SDM), an unsigned escalation plan (4 days overdue), and a clear care gap ("ride to appointments") — so every step of the loop has something real to show.
 
-### 3.3 Detailed view-by-view reference
+### 3.4 Detailed view-by-view reference
 
 Each of the six views is a sub-tab under **Care Circle & Loop**; selecting a patient in the left register loads their full card. What each view shows and does:
 
@@ -83,7 +112,7 @@ Each of the six views is a sub-tab under **Care Circle & Loop**; selecting a pat
 - **✂ Split speakers (AI):** Ollama *diarizes* the raw blob into **CM vs Patient** turns with correct punctuation.
 - **✨ Extract care circle (AI):** Ollama returns **members + care gaps + safety risks**; each renders as a card with a confidence tag.
 - **✎ Edit / 💾 Save:** the CM corrects any field (edits persist per-patient).
-- **Confirm & close the loop:** turns every open **gap into an assigned follow-up** and locks the circle (see 3.4).
+- **Confirm & close the loop:** turns every open **gap into an assigned follow-up** and locks the circle (see 3.5).
 - A **Care complexity index** updates live from the extraction.
 
 **④ Patient Card / contact card (`patientCard`).**
@@ -100,7 +129,7 @@ Each of the six views is a sub-tab under **Care Circle & Loop**; selecting a pat
 - **Transition:** current status (**Active care management** vs **Ready for managed follow-up**), **goals met (N of 3) + %**, stability days, next check-in — embodying **"deactivate ≠ discharge."**
 - **Clinical:** a family-reported change → **CM in-scope assessment** → hospital-partner coordination. Explicit scope note: *the CM acts within RN scope and does not diagnose or replace the clinical team.*
 
-### 3.4 How the loop closes (state model & data flow)
+### 3.5 How the loop closes (state model & data flow)
 
 The whole product is one pipeline; every stage persists per-patient (`cc:<pid>:…`) so it **survives a refresh**:
 
@@ -117,7 +146,7 @@ transcript (record/paste)  ──►  diarize (CM vs Patient)  ──►  extrac
 - **Complexity index** = deterministic function of (members, gaps, risks) → Low / Medium / High / Complex band. Not an LLM call.
 - **Human-in-the-loop is the point:** the model *proposes*; the CM *decides*. Offline, the extractor is replaced by a **rule-based fallback** and the UI **says so** ("AI offline · built-in rules") — it never pretends.
 
-### 3.5 Worked example — what the AI I/O looks like (John Karras)
+### 3.6 Worked example — what the AI I/O looks like (John Karras)
 
 To set expectations, here is a representative input and what the AI returns for John (illustrative; a bigger model returns more complete results):
 
