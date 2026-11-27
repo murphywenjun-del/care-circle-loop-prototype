@@ -3,7 +3,6 @@
 **Prepared for:** Southlake Health — Care Management Digital Supports
 **Prepared by:** the prototype team
 **Status:** Prototype / proof-of-concept · **All data synthetic · No PHI · Nothing leaves the machine**
-**Repo:** the project's Git repository (branch `main` = source)
 **Real-AI local run:** `http://localhost:8787` (see §5)
 
 ---
@@ -19,7 +18,7 @@ This is a working web prototype of the **care-management loop** for a home-care 
 | File / dir | Role |
 |---|---|
 | `Southlake_Care_Circle.html` | **The deployed prototype** — single self-contained file (UI + logic + CSS). This is what the local backend serves. |
-| `index.html` | Byte copy of the above (so the repo serves cleanly). |
+| `index.html` | Byte copy of the above (so the folder serves cleanly). |
 | `backend/server.cjs` | **Zero-dependency Node backend** on `:8787`. Serves the UI **and** the AI API on the *same origin* (avoids https→http mixed-content), and **proxies to Ollama**. |
 | `backend/run.sh` | One-shot demo starter: checks Ollama, lists models, pre-warms the model, starts the backend. |
 | `AI-SETUP.md` | Short "demo-day" cheat sheet (superseded & expanded by this doc). |
@@ -28,7 +27,7 @@ This is a working web prototype of the **care-management loop** for a home-care 
 | `server.py` | Earlier optional **FastAPI** data server (`:8000`). Not used by the live AI path. |
 | `patients.json` | Synthetic patient fixture (3 patients). |
 
-> Two generations coexist in the repo. **Handover & demo = the single-file version** (`Southlake_Care_Circle.html` + `backend/server.cjs`). The `src/` React tree is the prior iteration; treat it as reference.
+> Two generations coexist in this deliverable. **Handover & demo = the single-file version** (`Southlake_Care_Circle.html` + `backend/server.cjs`). The `src/` React tree is the prior iteration; treat it as reference.
 
 ---
 
@@ -224,7 +223,7 @@ ollama list            # confirm "llama3.1:8b" is present
 ```
 > Disk/RAM needed is in the table in §7 — pick the largest model the machine can hold.
 
-**Step 3 — start the backend + UI** (from the repo folder):
+**Step 3 — start the backend + UI** (from the project folder):
 ```bash
 # Windows (PowerShell):
 $env:OLLAMA_MODEL="llama3.1:8b"; node backend\server.cjs
