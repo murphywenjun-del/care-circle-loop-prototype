@@ -8654,7 +8654,8 @@ if (location.search.includes('test=1')) {
         var panel = c.closest('.voice-mode') || document.querySelector('.voice-mode');
         if (!panel) return;
         var items = Array.prototype.slice.call(panel.querySelectorAll('.voice-extract-item[data-ai="1"]'));
-        var members = items.map(function (it) { var f = it.querySelector('.ve-field'); var v = it.querySelector('.ve-value'); var d = it.querySelector('.ve-value+div'); return { role: f ? f.textContent.trim() : 'member', name: v ? v.textContent.trim() : '', desc: d ? d.textContent.trim() : '' }; }).filter(function (m) { return m.name; });
+        var members = items.map(function (it) { var f = it.querySelector('.ve-field'); var v = it.querySelector('.ve-value'); var d = it.querySelector('.ve-value+div'); var role = f ? f.textContent.trim() : 'member'; return { role: role, name: v ? v.textContent.trim() : '', desc: d ? d.textContent.trim() : '' }; })
+          .filter(function (m) { return m.name && !/^(gap|risk)/i.test(m.role); });
         var ai = lsGet('ai') || {};
         var gaps = (ai.gaps || []);
         var tasks = gaps.map(function (g) { return { text: g, owner: suggestOwner(g), due: 'This week', status: 'Assigned' }; });
