@@ -8327,7 +8327,13 @@ if (location.search.includes('test=1')) {
 (function () {
   'use strict';
   window.__ccAI = { ready: true };
-  var AI_BACKEND = (window.__CC_AI_BACKEND) || 'http://localhost:8787';
+  function defaultBackend() {
+    // Served by the backend over http (http://localhost:8787/) -> same origin, use relative paths.
+    if (location.protocol === 'http:') return '';
+    // file:// or https (GH Pages) -> explicit localhost (works from file://; blocked from https, so it degrades to rules).
+    return 'http://localhost:8787';
+  }
+  var AI_BACKEND = (window.__CC_AI_BACKEND != null) ? window.__CC_AI_BACKEND : defaultBackend();
   var AI_MODEL = 'gemma3:1b';
   var ai = { online: false };
 

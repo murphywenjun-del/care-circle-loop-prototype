@@ -17,6 +17,8 @@
 
 const http = require('http');
 const { URL } = require('url');
+const fs = require('fs');
+const path = require('path');
 
 const OLLAMA = process.env.OLLAMA_URL || 'http://localhost:11434';
 const MODEL = process.env.OLLAMA_MODEL || 'gemma3:1b';
@@ -113,6 +115,21 @@ const server = http.createServer(async (req, res) => {
   if (u.pathname === '/health') {
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify(await health()));
+    return;
+  }
+
+  // Serve the single-file UI over http so a browser at http://localhost:PORT can
+  // reach the API on the SAME origin (no https→http mixed-content block).
+  if (u.pathname === '/' && req.method === 'GET') {
+    const root = path.join(__dirname, '..');
+    const cand = [path.join(root, 'Southlake_Care_Circle.html'), path.join(root, 'index.html')].filter((f) => fs.existsSync(f));
+    if (cand.length) {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.end(fs.readFileSync(cand[0]));
+    } else {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end('<h1>care-circle backend</h1><p>UI file not found. API: <code>/health</code>, <code>POST /extract</code>.</p>');
+    }
     return;
   }
 
